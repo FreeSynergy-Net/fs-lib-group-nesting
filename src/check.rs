@@ -1,43 +1,26 @@
-//! The checks for one edge against the other edges: AI rule, cycles, depth, sensitive flow.
+//! The checks for one edge against the other edges: cycles, depth, sensitive flow (all on the member
+//! graph; the contract rule of `fs-group-directory`).
 //!
 //! Pattern: Specification (each rule is a small function; `check_edge` composes them in a fixed
 //! order, the same for every caller).
 
-use crate::MAX_NESTING_DEPTH;
+use crate::depth::Depth;
 use crate::error::{Conflict, NestingError};
 use crate::graph::{longest, path};
 use crate::group::{Group, GroupId};
-use crate::mode::{Edge, Mode};
+use crate::mode::Edge;
 use std::collections::BTreeMap;
 
 pub(crate) type Groups<G> = BTreeMap<G, Group<G>>;
 
-/// AI rule for an edge: an AI group is only a `Single` leaf (a child, never a parent).
-pub(crate) fn check_ai_edge<G: GroupId>(
-    groups: &Groups<G>,
-    new: &Edge<G>,
-) -> Result<(), NestingError<G>> {
-    let ai = |g: &G| groups.get(g).is_some_and(|x| x.ai);
-    let (ai_upper, ai_lower) = (ai(&new.upper), ai(&new.lower));
-    if ai_upper || (ai_lower && new.mode != Mode::Single) {
-        let group = if ai_upper { &new.upper } else { &new.lower };
-        return Err(NestingError::AiNesting {
-            group: group.clone(),
-            path: vec![new.lower.clone(), new.upper.clone()],
-        });
-    }
-    Ok(())
-}
-
-/// Cycles: first in the tree (all modes), then in the membership graph after the reversal.
+/// Cycles in the MEMBER graph only (the arcs, after `TopDown` is turned round). A `Single` edge has
+/// no arc and closes none, so a cycle that is closed by a `Single` edge is allowed. The self edge is
+/// a cycle in every mode. The path is `[u, v, ..., u]`.
 fn check_cycles<G: GroupId>(others: &[Edge<G>], new: &Edge<G>) -> Result<(), NestingError<G>> {
-    let tree: Vec<(G, G)> = others
-        .iter()
-        .map(|e| (e.lower.clone(), e.upper.clone()))
-        .collect();
-    if let Some(mut way) = path(&tree, &new.upper, &new.lower) {
-        way.insert(0, new.lower.clone());
-        return Err(NestingError::Cycle { path: way });
+    if new.upper == new.lower {
+        return Err(NestingError::Cycle {
+            path: vec![new.lower.clone(), new.lower.clone()],
+        });
     }
     if let Some((u, v)) = new.arc() {
         let arcs: Vec<(G, G)> = others.iter().filter_map(Edge::arc).collect();
@@ -49,19 +32,16 @@ fn check_cycles<G: GroupId>(others: &[Edge<G>], new: &Edge<G>) -> Result<(), Nes
     Ok(())
 }
 
-/// Depth of the tree and of the membership graph, counted in edges.
-fn check_depth<G: GroupId>(others: &[Edge<G>], new: &Edge<G>) -> Result<(), NestingError<G>> {
-    let mut tree: Vec<(G, G)> = others
-        .iter()
-        .map(|e| (e.lower.clone(), e.upper.clone()))
-        .collect();
-    tree.push((new.lower.clone(), new.upper.clone()));
+/// Depth of the member graph, counted in arcs, against the limit that was handed in.
+fn check_depth<G: GroupId>(
+    others: &[Edge<G>],
+    new: &Edge<G>,
+    max: Depth,
+) -> Result<(), NestingError<G>> {
     let mut arcs: Vec<(G, G)> = others.iter().filter_map(Edge::arc).collect();
     arcs.extend(new.arc());
-    if longest(&tree) > MAX_NESTING_DEPTH || longest(&arcs) > MAX_NESTING_DEPTH {
-        return Err(NestingError::TooDeep {
-            max: MAX_NESTING_DEPTH,
-        });
+    if longest(&arcs) > max.get() {
+        return Err(NestingError::TooDeep { max });
     }
     Ok(())
 }
@@ -83,15 +63,15 @@ pub(crate) fn check_sensitive<G: GroupId>(
     Ok(())
 }
 
-/// Checks `new` against `others` (the edges without `new`): AI rule, cycles, depth, sensitive.
+/// Checks `new` against `others` (the edges without `new`): cycles, depth, sensitive.
 pub(crate) fn check_edge<G: GroupId>(
     groups: &Groups<G>,
     others: &[Edge<G>],
     new: &Edge<G>,
+    max: Depth,
 ) -> Result<(), NestingError<G>> {
-    check_ai_edge(groups, new)?;
     check_cycles(others, new)?;
-    check_depth(others, new)?;
+    check_depth(others, new, max)?;
     let arc: Vec<(G, G)> = new.arc().into_iter().collect();
     check_sensitive(groups, &arc)
 }

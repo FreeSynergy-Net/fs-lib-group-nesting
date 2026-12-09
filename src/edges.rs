@@ -1,7 +1,7 @@
 //! Changing edges (`link`, `change_mode`, `unlink`) and the effective arcs of the membership graph.
 //!
 //! Pattern: Command-style methods on the aggregate (check first, then change; on error nothing
-//! changes) + Specification (the arc rule lives in `Edge::arc`, the held-back rule in `arcs`).
+//! changes) + Specification (the arc rule lives in `Edge::arc`, the arcs of the member graph in `arcs`).
 
 use crate::check::check_edge;
 use crate::error::NestingError;
@@ -13,8 +13,8 @@ impl<G: GroupId, P: Clone + Ord> Tree<G, P> {
     /// Links `lower` under `upper` with `mode`.
     ///
     /// # Errors
-    /// `UnknownGroup`; `AlreadyThere` (the pair has an edge in any mode); `AiNesting`; `Cycle`
-    /// (tree or membership graph, self edge = `[A, A]`); `TooDeep`; `ModeConflict`.
+    /// `UnknownGroup`; `AlreadyThere` (the pair has an edge in any mode); `Cycle`
+    /// (member graph only, self edge = `[A, A]`); `TooDeep`; `ModeConflict`.
     pub fn link(&mut self, lower: &G, upper: &G, mode: Mode) -> Result<Edge<G>, NestingError<G>> {
         self.known(lower)?;
         self.known(upper)?;
@@ -29,7 +29,7 @@ impl<G: GroupId, P: Clone + Ord> Tree<G, P> {
             });
         }
         let edge = Edge::new(upper.clone(), lower.clone(), mode);
-        check_edge(&self.groups, &self.edges, &edge)?;
+        check_edge(&self.groups, &self.edges, &edge, self.max_depth)?;
         self.edges.push(edge.clone());
         Ok(edge)
     }
@@ -69,7 +69,7 @@ impl<G: GroupId, P: Clone + Ord> Tree<G, P> {
         let mut rest = self.edges.clone();
         rest.remove(at);
         let new = Edge::new(upper.clone(), lower.clone(), mode);
-        check_edge(&self.groups, &rest, &new)?;
+        check_edge(&self.groups, &rest, &new, self.max_depth)?;
         self.edges[at] = new.clone();
         Ok(new)
     }
@@ -90,22 +90,8 @@ impl<G: GroupId, P: Clone + Ord> Tree<G, P> {
         Ok(self.edges.remove(at))
     }
 
-    /// Whether an edge touches an AI group with an effective mode. Such an edge can only come from
-    /// old data (writing refuses it); it is held back and acts like `Single`.
-    pub(crate) fn held_back(&self, e: &Edge<G>) -> bool {
-        e.mode != Mode::Single
-            && [&e.upper, &e.lower]
-                .iter()
-                .any(|g| self.groups.get(*g).is_some_and(|x| x.ai))
-    }
-
-    /// The arcs of the membership graph `(member, of)` that are in force: no `Single`, no edge held
-    /// back by the AI rule.
+    /// The arcs of the member graph `(member, of)`: every edge but `Single`.
     pub(crate) fn arcs(&self) -> Vec<(G, G)> {
-        self.edges
-            .iter()
-            .filter(|e| !self.held_back(e))
-            .filter_map(Edge::arc)
-            .collect()
+        self.edges.iter().filter_map(Edge::arc).collect()
     }
 }

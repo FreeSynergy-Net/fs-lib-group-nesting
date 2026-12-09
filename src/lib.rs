@@ -3,7 +3,7 @@
 //! Each edge between two groups has a [`Mode`]: `BottomUp` (members count upward, Kanidm's native
 //! behaviour), `TopDown` (the reversed edge: membership flows down, rights flow up) or `Single`
 //! (display only). The crate checks a tree before anything is written (cycles after reversing the
-//! edges, depth, sensitive groups, AI accounts), computes effective members with their origin and
+//! edges on the member graph, depth, sensitive groups; an AI account is never a member), computes effective members with their origin and
 //! projects the tree onto Kanidm `memberof` as a dry-run plan.
 //!
 //! It has no dependencies, no async runtime and no knowledge of any product: group and person ids
@@ -16,6 +16,7 @@
 
 mod audit;
 mod check;
+mod depth;
 mod edges;
 mod effect;
 mod error;
@@ -27,6 +28,7 @@ mod projection;
 mod tree;
 
 pub use audit::Finding;
+pub use depth::Depth;
 pub use effect::NestingEffect;
 pub use error::{Conflict, NestingError};
 pub use group::{Group, GroupId, InForce, Kind};
@@ -35,9 +37,10 @@ pub use mode::{Edge, Mode};
 pub use projection::{MemberOf, MirrorFinding, MirrorPlan};
 pub use tree::Tree;
 
-/// Longest allowed chain of edges, in the tree and in the membership graph. Counted in EDGES:
-/// 16 edges are 17 groups. Kanidm has no limit of its own; this keeps display, computation and the
-/// "inherited from ... via ..." explanation manageable.
+/// Ceiling of the depth limit: the longest allowed chain of arcs in the member graph (`Single`
+/// edges have no arc and do not count). 16 arcs are 17 groups. It is the constant of the contract
+/// `fs-group-directory`; the limit a tree applies is a [`Depth`] handed in, which may only lower it.
+/// Kanidm has no limit of its own; this keeps display, computation and the explanation manageable.
 pub const MAX_NESTING_DEPTH: u32 = 16;
 
 /// Makes `cargo test` run the code example of the README.

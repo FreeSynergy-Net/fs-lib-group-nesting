@@ -17,9 +17,7 @@ pub struct Group<G> {
     /// Special-category group (GDPR Art. 9, for example health or religion): no effective edge to
     /// or from a non-sensitive group, never mirrored.
     pub sensitive: bool,
-    /// AI group: takes only AI accounts and takes part in no effective edge.
-    pub ai: bool,
-    /// Whether the group is to be mirrored into a directory (ignored for sensitive and AI groups).
+    /// Whether the group is to be mirrored into a directory (ignored for sensitive groups).
     pub mirror: bool,
 }
 
@@ -30,7 +28,6 @@ impl<G> Group<G> {
         Self {
             id,
             sensitive: false,
-            ai: false,
             mirror: true,
         }
     }
@@ -42,13 +39,6 @@ impl<G> Group<G> {
         self
     }
 
-    /// Marks the group as an AI group.
-    #[must_use]
-    pub fn ai(mut self) -> Self {
-        self.ai = true;
-        self
-    }
-
     /// Keeps the group out of the directory mirror.
     #[must_use]
     pub fn unmirrored(mut self) -> Self {
@@ -56,10 +46,10 @@ impl<G> Group<G> {
         self
     }
 
-    /// Whether the group is written to a directory: wanted, not sensitive, not an AI group.
+    /// Whether the group is written to a directory: wanted and not sensitive.
     #[must_use]
     pub fn is_mirrored(&self) -> bool {
-        self.mirror && !self.sensitive && !self.ai
+        self.mirror && !self.sensitive
     }
 }
 
@@ -68,9 +58,9 @@ impl<G> Group<G> {
 pub enum Kind {
     /// A human.
     Human,
-    /// An AI service account.
+    /// An AI service account: never a member of any group (ADR 0091, 0095).
     Ai,
-    /// Nobody knows. Allowed in human groups, never in AI groups.
+    /// Nobody knows. Counts like a human until it is marked.
     #[default]
     Unknown,
 }
@@ -80,7 +70,6 @@ pub enum Kind {
 pub enum InForce {
     /// The membership counts.
     Yes,
-    /// The account kind does not fit the group (an AI in a human group, a human or unknown in an
-    /// AI group): stored, but it does not count.
+    /// The account is an AI (marked after it joined, or old data): stored, but it does not count.
     KindMismatch,
 }

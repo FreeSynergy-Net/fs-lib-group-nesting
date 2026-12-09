@@ -16,6 +16,7 @@ A small, standalone rule engine for nested groups. It owns the hierarchy logic (
 | `mode.rs` | `Mode`, `Edge`, the reversal (`Edge::arc`) | Value Object |
 | `group.rs` | `Group`, `Kind`, `InForce`, `GroupId` | Value Object |
 | `error.rs` | `NestingError`, `Conflict` | Value Object |
+| `depth.rs` | `Depth` (limit, ceiling = contract constant) | Value Object |
 | `graph.rs` | shortest path, longest chain, adjacency | helper functions |
 | `check.rs` | the per-edge rules in a fixed order | Specification |
 | `tree.rs` | `Tree`: groups, kinds, members; checked mutations; `from_parts` | Aggregate |
@@ -30,12 +31,12 @@ Files stay under 300 lines; each has a `Pattern:` line.
 ## Rules
 
 - **Edge** = `(upper, lower, mode)`. The tree edge always points lower to upper. The **arc** of the membership graph reads "X is a member of Y": `BottomUp` = lower in upper, `TopDown` = upper in lower, `Single` has none.
-- **Order of checks** for a new edge: pair known, `AlreadyThere`, AI rule, tree cycle, membership cycle (after the reversal), depth, sensitive flow. Nothing is changed on error.
-- **Depth** counts edges (16 edges = 17 groups) and is checked on the tree and on the membership graph. A zigzag of alternating modes can make a long membership chain in a flat tree, so both are needed.
+- **Order of checks** for a new edge: pair known, `AlreadyThere`, self edge, member cycle (after the reversal; `Single` has none), depth, sensitive flow. Nothing is changed on error.
+- **Depth** counts arcs of the member graph (16 arcs = 17 groups); `Single` edges do not count. The limit is a `Depth` object handed to the tree (data, default and ceiling `MAX_NESTING_DEPTH`; a profile may only lower it). A zigzag of alternating modes makes a long chain in a flat tree and is counted.
 - **Effective members** of G: direct members of G plus direct members of every X with a directed path X to G in the membership graph (modes may mix, like `memberof`). One backward breadth-first search from G, O(groups + edges + memberships); the first find per source is the shortest path, which is the origin (`Inherited::via`). A viewer who may not read a group sees a concealed origin (`Inherited::concealed`).
 - **Sensitive**: an arc whose ends differ in `sensitive` is refused in both directions. Reason: into a sensitive group people would become effective members without joining; out of it, special-category membership would show up in an open group.
-- **AI rule**: see README. Writing refuses; loaded data is tolerated and reported: wrong-kind memberships do not count, an AI group's effective edge acts like `Single`.
-- **Projection** only for mirrored groups (flag, not sensitive, not AI). An arc with one end not mirrored is a finding (`NestedNotMirrored`), not a gap.
+- **AI rule**: see README. No AI groups; `add_member` refuses an AI account; loaded data is tolerated and reported: an AI membership does not count.
+- **Projection** only for mirrored groups (flag, not sensitive). An arc with one end not mirrored is a finding (`NestedNotMirrored`), not a gap.
 - **`mirror_plan(current, managed)`**: `add` = wanted minus current. A current edge that is not wanted is removed only if the caller wrote it (`managed`); otherwise, if both groups are known to the tree, it is `ForeignNesting`. Edges with unknown groups are not looked at. No silent removal.
 
 ## Decisions
@@ -43,11 +44,11 @@ Files stay under 300 lines; each has a `Pattern:` line.
 - **Reversed edge for TopDown (not flattened member lists).** The directory's own closure does the work; the tree stays the single source of truth and is checked first. Risks (cycles over mixed directions, sibling effects over mixed paths) are covered by the checks and by `nesting_effect`, which counts over the whole closure.
 - **One edge per pair, any mode.** `AlreadyThere` rather than silent idempotence, because the caller learns the pair is taken; the way to another mode is `change_mode`.
 - **`set_kind` is unchecked, `add_member` is checked.** Re-marking an account after it joined is a fact of life; it must not fail, it must stop counting (`KindMismatch`).
-- **Direct unit tests are in `tests/`** (integration tests through the public API): all three modes, an 8-level chefs/deputies tree with uneven branches, mixed-direction cycles, depth 16/17, sensitive in both directions, the AI cases, the closure cross-check against a Kanidm-style `memberof` fixed point, and property tests with a fixed seed and a tiny generator of our own (accepted trees keep all invariants, refused changes change nothing, breadth-first result equals a naive closure).
+- **Direct unit tests are in `tests/`** (integration tests through the public API): all three modes, an 8-level chefs/deputies tree with uneven branches, mixed-direction cycles, depth 16/17 and a lowered limit, sensitive in both directions, the AI rule, the closure cross-check against a Kanidm-style `memberof` fixed point, and property tests with a fixed seed and a tiny generator of our own (accepted trees keep all invariants, refused changes change nothing, breadth-first result equals a naive closure).
 
 ## What the caller does
 
 - Maps its ids to `G` and `P`.
-- Asks consent of both groups' managers before `link` (an AI never gives it) and checks rights.
+- Asks consent (one side asks, the other approves; an AI never approves) before `link` and checks rights.
 - Stores the tree; loads it with `from_parts` and runs `audit()`.
 - Fetches the directory's current group-in-group edges, calls `mirror_plan`, shows the plan, applies it, and remembers what it wrote (`managed`).

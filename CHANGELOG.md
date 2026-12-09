@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+Brought to the rule of the contract `fs-group-directory` (breaking, 0.0.x):
+
+- No AI groups (`Group::ai`, `set_ai`, `HeldBack`, `AiGroupExcluded`, `AiStatusUnknown` gone); an AI account is never a member: `AiNesting` becomes `AiNotMember { group }`.
+- Cycle check on the member graph only; a cycle closed by a `Single` edge is allowed; the self edge is `[A, A]` in every mode; path `[u, v, ..., u]`.
+- Depth counted on the member graph only (`Single` does not count); the limit is a `Depth` object (`Tree::with_max_depth`), `MAX_NESTING_DEPTH` stays the ceiling; `TooDeep { max: Depth }`.
+
 ## 0.0.1
 
 First version.

@@ -2,6 +2,7 @@
 //!
 //! Pattern: Value Object (error enum, one variant per rule).
 
+use crate::depth::Depth;
 use std::fmt;
 
 /// Which pair of modes or flags cannot go together.
@@ -39,31 +40,23 @@ pub enum NestingError<G> {
         /// The lower group asked for.
         lower: G,
     },
-    /// The edge would close a cycle in the tree (all modes) or in the membership graph (after the
-    /// `TopDown` edges are reversed). `path` names it; first group = last group. A self edge is
-    /// `[A, A]`.
+    /// The edge would close a cycle in the member graph (after the `TopDown` edges are reversed;
+    /// `Single` has no arc). `path` names it: `[u, v, ..., u]`, first group = last group, of several
+    /// shortest ways the smallest in id order. A self edge is `[A, A]` in every mode.
     Cycle {
         /// The cycle, closed.
         path: Vec<G>,
     },
-    /// A chain would be longer than `MAX_NESTING_DEPTH` edges.
+    /// A chain of the member graph would be longer than the depth limit.
     TooDeep {
-        /// The limit.
-        max: u32,
+        /// The limit that was applied.
+        max: Depth,
     },
     /// Modes or flags do not fit together.
     ModeConflict(Conflict<G>),
-    /// The AI rule is broken: an AI account in a human group, a human in an AI group, an AI group
-    /// with an effective edge or with children. Never dropped silently.
-    AiNesting {
-        /// The group where it fails.
-        group: G,
-        /// The offending edge `[lower, upper]`, or just `[group]` for a membership.
-        path: Vec<G>,
-    },
-    /// An account of unknown kind was to join an AI group.
-    AiStatusUnknown {
-        /// The AI group.
+    /// An AI account is never a member of a group (ADR 0091, 0095).
+    AiNotMember {
+        /// The group the AI was to join.
         group: G,
     },
 }
@@ -80,18 +73,15 @@ impl<G: fmt::Debug> fmt::Display for NestingError<G> {
                 write!(f, "{lower:?} does not belong to {upper:?}")
             }
             Self::Cycle { path } => write!(f, "would close a cycle: {path:?}"),
-            Self::TooDeep { max } => write!(f, "nesting deeper than {max} edges"),
+            Self::TooDeep { max } => write!(f, "nesting deeper than {} edges", max.get()),
             Self::ModeConflict(Conflict::SensitiveFlow { from, to }) => {
                 write!(
                     f,
                     "sensitive and open group may not be linked: {from:?} -> {to:?}"
                 )
             }
-            Self::AiNesting { group, path } => {
-                write!(f, "AI rule broken at {group:?} (path {path:?})")
-            }
-            Self::AiStatusUnknown { group } => {
-                write!(f, "account of unknown kind may not join AI group {group:?}")
+            Self::AiNotMember { group } => {
+                write!(f, "an AI account is never a member (group {group:?})")
             }
         }
     }

@@ -28,19 +28,24 @@ fn cycle_over_mixed_directions_is_found_after_the_reversal() {
 }
 
 #[test]
-fn tree_cycle_in_every_mode_including_single() {
-    for first in [Mode::BottomUp, Mode::TopDown, Mode::Single] {
-        for second in [Mode::BottomUp, Mode::TopDown, Mode::Single] {
-            let mut t = tree(&["a", "b"]);
-            t.link(&"a", &"b", first).unwrap();
-            assert_eq!(
-                t.link(&"b", &"a", second),
-                Err(NestingError::Cycle {
-                    path: vec!["b", "a", "b"]
-                }),
-                "{first:?} then reversed {second:?}"
-            );
-        }
+fn reverse_pair_is_a_cycle_only_when_the_arcs_run_against_each_other() {
+    // (first, second, path of the cycle or None when allowed). `Single` has no arc; two edges that
+    // give the same arc (one BottomUp, one TopDown) count once.
+    let cases = [
+        (Mode::BottomUp, Mode::BottomUp, Some(["b", "a", "b"])),
+        (Mode::TopDown, Mode::TopDown, Some(["a", "b", "a"])),
+        (Mode::BottomUp, Mode::TopDown, None),
+        (Mode::TopDown, Mode::BottomUp, None),
+        (Mode::Single, Mode::BottomUp, None),
+        (Mode::BottomUp, Mode::Single, None),
+        (Mode::Single, Mode::Single, None),
+    ];
+    for (first, second, cycle) in cases {
+        let mut t = tree(&["a", "b"]);
+        t.link(&"a", &"b", first).unwrap();
+        let got = t.link(&"b", &"a", second).map(|_| ());
+        let want = cycle.map_or(Ok(()), |p| Err(NestingError::Cycle { path: p.to_vec() }));
+        assert_eq!(got, want, "{first:?} then reversed {second:?}");
     }
 }
 
@@ -58,14 +63,33 @@ fn self_edge_is_a_cycle_in_every_mode() {
 }
 
 #[test]
-fn longer_tree_cycle_names_the_path() {
+fn longer_member_cycle_names_the_path_and_a_single_closed_cycle_is_allowed() {
     let mut t = tree(&["a", "b", "c"]);
-    t.link(&"a", &"b", Mode::Single).unwrap();
-    t.link(&"b", &"c", Mode::Single).unwrap();
+    t.link(&"a", &"b", Mode::BottomUp).unwrap();
+    t.link(&"b", &"c", Mode::BottomUp).unwrap();
     assert_eq!(
-        t.link(&"c", &"a", Mode::Single),
+        t.link(&"c", &"a", Mode::BottomUp),
         Err(NestingError::Cycle {
             path: vec!["c", "a", "b", "c"]
+        })
+    );
+    // "Listed in": a cycle in the tree that a `Single` edge closes changes no effective member.
+    human(&mut t, "a", "anna");
+    t.link(&"c", &"a", Mode::Single).unwrap();
+    assert_eq!(people(&t, "c"), ["anna"]);
+    assert!(t.audit().is_empty(), "allowed, so not a finding");
+}
+
+#[test]
+fn of_several_shortest_cycles_the_smallest_in_id_order_is_named() {
+    let mut t = tree(&["a", "b", "c", "d"]);
+    for (lower, upper) in [("a", "c"), ("a", "b"), ("b", "d"), ("c", "d")] {
+        t.link(&lower, &upper, Mode::BottomUp).unwrap();
+    }
+    assert_eq!(
+        t.link(&"d", &"a", Mode::BottomUp),
+        Err(NestingError::Cycle {
+            path: vec!["d", "a", "b", "d"]
         })
     );
 }

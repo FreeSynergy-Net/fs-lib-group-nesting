@@ -24,19 +24,18 @@ Kanidm's own `memberof` closure does the work (checked against `server/lib/src/p
 
 ## What it checks before anything reaches the directory
 
-1. **No cycles.** Mixing `BottomUp` and `TopDown` can create A in B and B in A. The directed membership graph is built AFTER reversing the `TopDown` edges; a cycle is `NestingError::Cycle { path }`. The tree itself must be acyclic too (all modes, a self edge is `[A, A]`). Kanidm would accept a cycle and make every group in it a member of every other.
-2. **Depth limit**: `MAX_NESTING_DEPTH` = 16 edges, in the tree and in the membership graph (`TooDeep`).
+1. **No cycles in the member graph.** Mixing `BottomUp` and `TopDown` can create A in B and B in A. The directed member graph is built AFTER reversing the `TopDown` edges; a cycle is `NestingError::Cycle { path }` with `path = [u, v, ..., u]` (of several shortest ways the smallest in id order; a self edge is `[A, A]` in every mode). A cycle in the tree that a `Single` edge closes is allowed ("listed in"): `Single` has no arc, changes no effective member and is never mirrored. Kanidm would accept a member cycle and make every group in it a member of every other.
+2. **Depth limit**: at most `MAX_NESTING_DEPTH` = 16 arcs in a chain of the member graph (`TooDeep`); `Single` edges do not count. The limit a tree applies is a `Depth` handed in (`Tree::with_max_depth`, default the ceiling): a profile may lower it, a higher value is cut to the ceiling.
 3. **Sensitive groups stay apart**: no effective edge between a sensitive group (GDPR Art. 9) and a non-sensitive one, in either direction (`ModeConflict(SensitiveFlow)`). `Single` is allowed.
 4. **One edge per pair**: a second edge for the same pair, in any mode, is `AlreadyThere`; the way to another mode is `change_mode`. Diamonds are fine; every person counts once per group.
 
 ## The AI rule
 
-AI service accounts may only be members of dedicated AI groups, and AI groups take part in no effective edge: they never inherit and never pass on rights. An AI group can only be a `Single` leaf (a child, never a parent), shown in the tree. The reason: damage done by an automated agent spreads faster than people can react. The rule runs on the whole closure, not only on direct members, because a nested edge could otherwise give an AI account an admin group through `memberof`.
+There are no AI groups, and an AI is never a member of a group (ADR 0091, 0095): the damage of an automated agent spreads faster than people can react, and an AI works only through its own seat. This is the rule of the contract `fs-group-directory`.
 
-- Writing a violation is a typed error, never a silent omission: `AiNesting { group, path }`, or `AiStatusUnknown` for an account of unknown kind joining an AI group (unknown accounts stay allowed in human groups).
-- If the state went wrong without a write (an account re-marked as AI after joining, old data, a restore), the membership stays stored but does not count (`InForce::KindMismatch`); `audit()` and the mirror plan report it. An old effective edge at an AI group acts like `Single` and is reported (`HeldBack`).
-- AI groups are never mirrored (`AiGroupExcluded`).
-- Rights for AI groups, and keeping AI accounts away from admin groups, belong to the caller; this crate gives it the closure and the findings.
+- Writing a violation is a typed error: `add_member` for an AI account is `AiNotMember { group }`.
+- If the state went wrong without a write (an account re-marked as AI after joining, old data, a restore), the membership stays stored but does not count (`InForce::KindMismatch`); `audit()` and the mirror plan (`LeftOut`) report it.
+- Rights of AI accounts, and keeping them away from admin groups, belong to the caller.
 
 ## Example
 
@@ -68,7 +67,7 @@ assert_eq!(plan.add[0].of, "vize");
 - It is a rule engine over small in-memory trees (hundreds of groups). It stores nothing and talks to no directory.
 - It projects group-in-group edges only. Person memberships come from `effective_members`.
 - Rights are not modelled: the crate says who is an effective member where; what a group may do is up to the caller.
-- Consent of both groups' managers for an effective edge, and the rule that an AI can never give it, are enforced by the caller before `link`.
+- Consent of the groups' managers (one side asks, the other approves; an AI never approves) is enforced by the caller before `link`.
 - The AI marking protects only against honest AI accounts.
 
 ## Made with AI help, said openly

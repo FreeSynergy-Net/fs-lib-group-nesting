@@ -5,7 +5,7 @@
 
 mod common;
 use common::tree;
-use group_nesting::{Group, MAX_NESTING_DEPTH, Mode, NestingError};
+use group_nesting::{Depth, Group, MAX_NESTING_DEPTH, Mode, NestingError};
 
 const NAMES: [&str; 20] = [
     "g0", "g1", "g2", "g3", "g4", "g5", "g6", "g7", "g8", "g9", "g10", "g11", "g12", "g13", "g14",
@@ -21,16 +21,46 @@ fn chain(mode: Mode, edges: usize) -> Result<common::T, NestingError<&'static st
 }
 
 #[test]
-fn limit_is_sixteen_edges() {
+fn limit_is_sixteen_arcs() {
     assert_eq!(MAX_NESTING_DEPTH, 16);
-    for mode in [Mode::BottomUp, Mode::TopDown, Mode::Single] {
-        assert!(chain(mode, 16).is_ok(), "16 edges in {mode:?}");
+    assert_eq!(Depth::default().get(), 16);
+    for mode in [Mode::BottomUp, Mode::TopDown] {
+        assert!(chain(mode, 16).is_ok(), "16 arcs in {mode:?}");
         assert_eq!(
             chain(mode, 17).err(),
-            Some(NestingError::TooDeep { max: 16 }),
-            "17 edges in {mode:?}"
+            Some(NestingError::TooDeep {
+                max: Depth::ceiling()
+            }),
+            "17 arcs in {mode:?}"
         );
     }
+}
+
+#[test]
+fn single_edges_have_no_arc_and_do_not_count() {
+    assert!(
+        chain(Mode::Single, 19).is_ok(),
+        "a long display chain is fine"
+    );
+}
+
+#[test]
+fn a_profile_may_lower_the_limit_but_not_raise_it() {
+    assert_eq!(
+        Depth::new(99),
+        Depth::ceiling(),
+        "cut to the contract ceiling"
+    );
+    let mut t = tree(&NAMES[..=5]).with_max_depth(Depth::new(3));
+    assert_eq!(t.max_depth().get(), 3);
+    for i in 0..3 {
+        t.link(&NAMES[i], &NAMES[i + 1], Mode::BottomUp).unwrap();
+    }
+    assert_eq!(
+        t.link(&NAMES[3], &NAMES[4], Mode::BottomUp),
+        Err(NestingError::TooDeep { max: Depth::new(3) })
+    );
+    t.link(&NAMES[3], &NAMES[4], Mode::Single).unwrap();
 }
 
 /// Edge `i` joins `NAMES[i]` and `NAMES[i + 1]`; even edges are `BottomUp`, odd ones `TopDown`, so the
@@ -44,22 +74,7 @@ fn zigzag(i: usize) -> (&'static str, &'static str, Mode) {
 }
 
 #[test]
-fn tree_chain_counts_even_when_modes_alternate() {
-    let mut t = tree(&NAMES[..=17]);
-    let mut result = Ok(());
-    for i in 0..17_usize {
-        let mode = if i.is_multiple_of(2) {
-            Mode::BottomUp
-        } else {
-            Mode::TopDown
-        };
-        result = t.link(&NAMES[i], &NAMES[i + 1], mode).map(|_| ());
-    }
-    assert_eq!(result, Err(NestingError::TooDeep { max: 16 }));
-}
-
-#[test]
-fn membership_chain_is_limited_although_the_tree_is_flat() {
+fn member_chain_is_limited_although_the_tree_is_flat() {
     let mut t = tree(&NAMES[..=17]);
     for i in 0..16_usize {
         let (lower, upper, mode) = zigzag(i);
@@ -68,7 +83,9 @@ fn membership_chain_is_limited_although_the_tree_is_flat() {
     let (lower, upper, mode) = zigzag(16);
     assert_eq!(
         t.link(&lower, &upper, mode),
-        Err(NestingError::TooDeep { max: 16 })
+        Err(NestingError::TooDeep {
+            max: Depth::ceiling()
+        })
     );
 }
 
@@ -83,18 +100,22 @@ fn change_mode_is_checked_against_depth() {
     let (lower, upper, mode) = zigzag(8);
     assert_eq!(
         t.change_mode(&lower, &upper, mode),
-        Err(NestingError::TooDeep { max: 16 })
+        Err(NestingError::TooDeep {
+            max: Depth::ceiling()
+        })
     );
     assert_eq!(t.edges().len(), 17);
 }
 
 #[test]
 fn adding_a_parent_above_the_top_is_too_deep() {
-    let mut t = chain(Mode::Single, 16).unwrap();
+    let mut t = chain(Mode::BottomUp, 16).unwrap();
     t.add_group(Group::new("extra")).unwrap();
     assert_eq!(
-        t.link(&"g16", &"extra", Mode::Single),
-        Err(NestingError::TooDeep { max: 16 })
+        t.link(&"g16", &"extra", Mode::BottomUp),
+        Err(NestingError::TooDeep {
+            max: Depth::ceiling()
+        })
     );
-    t.link(&"extra", &"g16", Mode::Single).unwrap();
+    t.link(&"g16", &"extra", Mode::Single).unwrap();
 }

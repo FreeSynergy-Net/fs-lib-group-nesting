@@ -5,6 +5,7 @@
 //! data that is NOT checked, see `audit`).
 
 use crate::check::{Groups, check_sensitive};
+use crate::depth::Depth;
 use crate::error::NestingError;
 use crate::group::{Group, GroupId, InForce, Kind};
 use crate::mode::{Edge, Mode};
@@ -14,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Debug)]
 pub struct Tree<G, P> {
     pub(crate) default_mode: Mode,
+    pub(crate) max_depth: Depth,
     pub(crate) groups: Groups<G>,
     pub(crate) edges: Vec<Edge<G>>,
     pub(crate) kinds: BTreeMap<P, Kind>,
@@ -26,6 +28,7 @@ impl<G: GroupId, P: Clone + Ord> Tree<G, P> {
     pub fn new(default_mode: Mode) -> Self {
         Self {
             default_mode,
+            max_depth: Depth::default(),
             groups: BTreeMap::new(),
             edges: Vec::new(),
             kinds: BTreeMap::new(),
@@ -34,8 +37,8 @@ impl<G: GroupId, P: Clone + Ord> Tree<G, P> {
     }
 
     /// Loads stored state WITHOUT checking it (old data, restore). Use `audit` to see what is
-    /// wrong. The effective computation stays safe on such data: an AI group with an effective
-    /// edge acts like `Single`, a membership of the wrong kind does not count, cycles terminate.
+    /// wrong. The effective computation stays safe on such data: a membership of an AI account does
+    /// not count, cycles terminate.
     #[must_use]
     pub fn from_parts(
         default_mode: Mode,
@@ -52,6 +55,19 @@ impl<G: GroupId, P: Clone + Ord> Tree<G, P> {
             tree.direct.entry(g).or_default().insert(p);
         }
         tree
+    }
+
+    /// The same tree with another depth limit (a profile may only lower it, see [`Depth`]).
+    #[must_use]
+    pub fn with_max_depth(mut self, max: Depth) -> Self {
+        self.max_depth = max;
+        self
+    }
+
+    /// The depth limit that `link` and `change_mode` apply.
+    #[must_use]
+    pub fn max_depth(&self) -> Depth {
+        self.max_depth
     }
 
     /// The default mode of this tree.
@@ -112,24 +128,13 @@ impl<G: GroupId, P: Clone + Ord> Tree<G, P> {
     /// Adds a direct member. The kind comes from `set_kind` (default `Unknown`).
     ///
     /// # Errors
-    /// `UnknownGroup`; `AiNesting` for an AI account in a human group or a human in an AI group;
-    /// `AiStatusUnknown` for an unknown account in an AI group.
+    /// `UnknownGroup`; `AiNotMember` for an AI account (an AI is never a member).
     pub fn add_member(&mut self, group: &G, person: P) -> Result<(), NestingError<G>> {
         self.known(group)?;
-        let ai_group = self.groups[group].ai;
-        match (ai_group, self.kind(&person)) {
-            (false, Kind::Ai) | (true, Kind::Human) => {
-                return Err(NestingError::AiNesting {
-                    group: group.clone(),
-                    path: vec![group.clone()],
-                });
-            }
-            (true, Kind::Unknown) => {
-                return Err(NestingError::AiStatusUnknown {
-                    group: group.clone(),
-                });
-            }
-            _ => {}
+        if self.kind(&person) == Kind::Ai {
+            return Err(NestingError::AiNotMember {
+                group: group.clone(),
+            });
         }
         self.direct.entry(group.clone()).or_default().insert(person);
         Ok(())
@@ -151,13 +156,13 @@ impl<G: GroupId, P: Clone + Ord> Tree<G, P> {
             .unwrap_or_default()
     }
 
-    /// Whether the membership of `person` in `group` counts.
+    /// Whether the membership of `person` in `group` counts: an AI account never counts.
     #[must_use]
-    pub fn in_force(&self, group: &G, person: &P) -> InForce {
-        let ai_group = self.groups.get(group).is_some_and(|g| g.ai);
-        match (ai_group, self.kind(person)) {
-            (true, Kind::Ai) | (false, Kind::Human | Kind::Unknown) => InForce::Yes,
-            _ => InForce::KindMismatch,
+    pub fn in_force(&self, _group: &G, person: &P) -> InForce {
+        if self.kind(person) == Kind::Ai {
+            InForce::KindMismatch
+        } else {
+            InForce::Yes
         }
     }
 
@@ -175,48 +180,6 @@ impl<G: GroupId, P: Clone + Ord> Tree<G, P> {
         let arcs: Vec<(G, G)> = self.edges.iter().filter_map(Edge::arc).collect();
         check_sensitive(&probe, &arcs)?;
         self.groups = probe;
-        Ok(())
-    }
-
-    /// Changes the AI flag.
-    ///
-    /// # Errors
-    /// `UnknownGroup`; `AiNesting` when `true` for a group with humans, an effective edge or
-    /// children, or `false` for a group with AI members (otherwise the flag would be a way around
-    /// the checks); `AiStatusUnknown` when `true` for a group with unknown accounts.
-    pub fn set_ai(&mut self, group: &G, ai: bool) -> Result<(), NestingError<G>> {
-        self.known(group)?;
-        let kinds: Vec<Kind> = self
-            .direct_members(group)
-            .iter()
-            .map(|p| self.kind(p))
-            .collect();
-        let broken = |path: Vec<G>| NestingError::AiNesting {
-            group: group.clone(),
-            path,
-        };
-        if ai {
-            if kinds.contains(&Kind::Human) {
-                return Err(broken(vec![group.clone()]));
-            }
-            if kinds.contains(&Kind::Unknown) {
-                return Err(NestingError::AiStatusUnknown {
-                    group: group.clone(),
-                });
-            }
-            let bad = self
-                .edges
-                .iter()
-                .find(|e| (e.upper == *group) || (e.lower == *group && e.mode != Mode::Single));
-            if let Some(e) = bad {
-                return Err(broken(vec![e.lower.clone(), e.upper.clone()]));
-            }
-        } else if kinds.contains(&Kind::Ai) {
-            return Err(broken(vec![group.clone()]));
-        }
-        if let Some(g) = self.groups.get_mut(group) {
-            g.ai = ai;
-        }
         Ok(())
     }
 }

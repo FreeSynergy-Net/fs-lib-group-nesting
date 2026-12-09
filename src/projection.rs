@@ -36,16 +36,7 @@ pub enum MirrorFinding<G, P> {
         /// The nested group.
         inner: G,
     },
-    /// An AI group is never mirrored (the directory holds humans only).
-    AiGroupExcluded(G),
-    /// An effective edge at an AI group (old data) is not written; it acts like `Single`.
-    HeldBack {
-        /// The group with the member.
-        outer: G,
-        /// The nested group.
-        inner: G,
-    },
-    /// A membership of the wrong account kind: left out, it does not count.
+    /// A membership of an AI account: left out, it does not count.
     LeftOut {
         /// The group.
         group: G,
@@ -122,16 +113,11 @@ impl<G: GroupId, P: Clone + Ord> Tree<G, P> {
 
     /// Findings that do not depend on the directory.
     fn report(&self, findings: &mut Vec<MirrorFinding<G, P>>) {
-        for g in self.groups.values().filter(|g| g.ai) {
-            findings.push(MirrorFinding::AiGroupExcluded(g.id.clone()));
-        }
         for e in &self.edges {
             let Some((inner, outer)) = e.arc() else {
                 continue;
             };
-            if self.held_back(e) {
-                findings.push(MirrorFinding::HeldBack { outer, inner });
-            } else if self.mirrored(&inner) != self.mirrored(&outer) {
+            if self.mirrored(&inner) != self.mirrored(&outer) {
                 findings.push(MirrorFinding::NestedNotMirrored { outer, inner });
             }
         }

@@ -102,27 +102,19 @@ fn accepted_trees_keep_every_invariant() {
     );
 }
 
-/// Longest chain of tree edges and of arcs is within the limit (checked by plain recursion on an
-/// acyclic graph, which `audit` already proved).
+/// Longest chain of arcs is within the limit (checked by plain recursion on the member graph,
+/// which is acyclic: `audit` already proved it; `Single` edges have no arc and are not followed).
 fn depth_ok(t: &T) -> bool {
-    fn deepest(t: &T, at: &'static str, arcs: bool, left: u32) -> bool {
+    fn deepest(t: &T, at: &'static str, left: u32) -> bool {
         let next: Vec<&'static str> = t
             .edges()
             .iter()
-            .filter_map(|e| {
-                if arcs {
-                    e.arc().filter(|a| a.0 == at).map(|a| a.1)
-                } else {
-                    (e.lower == at).then_some(e.upper)
-                }
-            })
+            .filter_map(|e| e.arc().filter(|a| a.0 == at).map(|a| a.1))
             .collect();
-        next.iter()
-            .all(|n| left > 0 && deepest(t, n, arcs, left - 1))
+        next.iter().all(|n| left > 0 && deepest(t, n, left - 1))
     }
-    t.groups().all(|g| {
-        deepest(t, g.id, false, MAX_NESTING_DEPTH) && deepest(t, g.id, true, MAX_NESTING_DEPTH)
-    })
+    t.groups()
+        .all(|g| deepest(t, g.id, t.max_depth().get().min(MAX_NESTING_DEPTH)))
 }
 
 #[test]

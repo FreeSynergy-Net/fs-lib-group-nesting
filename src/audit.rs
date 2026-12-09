@@ -11,17 +11,12 @@ use crate::tree::Tree;
 /// Something wrong in stored data. The data stays as it is; the caller decides what to do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Finding<G, P> {
-    /// A stored membership of the wrong account kind: it does not count.
+    /// A stored membership of an AI account: it does not count.
     KindMismatch {
         /// The group.
         group: G,
         /// The person.
         person: P,
-    },
-    /// An effective edge at an AI group (old data): held back, it acts like `Single`.
-    HeldBack {
-        /// The offending edge.
-        edge: Edge<G>,
     },
     /// An edge that would be refused today (cycle, too deep, sensitive flow).
     EdgeInvalid {
@@ -39,13 +34,9 @@ impl<G: GroupId, P: Clone + Ord> Tree<G, P> {
     pub fn audit(&self) -> Vec<Finding<G, P>> {
         let mut out = Vec::new();
         for (i, edge) in self.edges.iter().enumerate() {
-            if self.held_back(edge) {
-                out.push(Finding::HeldBack { edge: edge.clone() });
-                continue;
-            }
             let mut rest = self.edges.clone();
             rest.remove(i);
-            if let Err(error) = check_edge(&self.groups, &rest, edge) {
+            if let Err(error) = check_edge(&self.groups, &rest, edge, self.max_depth) {
                 out.push(Finding::EdgeInvalid {
                     edge: edge.clone(),
                     error,

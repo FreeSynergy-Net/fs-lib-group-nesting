@@ -50,7 +50,7 @@ fn refused_changes_have_no_effect() {
     let mut t = tree(&["a", "b"]);
     t.link(&"b", &"a", Mode::BottomUp).unwrap();
     assert!(matches!(
-        t.nesting_effect(&"a", &"b", Mode::Single),
+        t.nesting_effect(&"a", &"b", Mode::BottomUp),
         Err(NestingError::Cycle { .. })
     ));
     assert!(matches!(

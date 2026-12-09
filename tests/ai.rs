@@ -1,138 +1,36 @@
-//! The AI rule: AI accounts only in AI groups, AI groups only as `Single` leaves.
+//! The AI rule of the contract (ADR 0091, 0095): there are no AI groups, an AI is never a member.
 //!
 //! Pattern: none (test file).
 #![allow(clippy::assert_is_empty)]
 
 mod common;
 use common::{human, people, tree};
-use group_nesting::{Edge, Finding, Group, InForce, Kind, MirrorFinding, Mode, NestingError, Tree};
-
-fn with_ai() -> common::T {
-    let mut t = tree(&["team", "all"]);
-    t.add_group(Group::new("bots").ai()).unwrap();
-    t.set_kind("bot", Kind::Ai);
-    t
-}
+use group_nesting::{Finding, Group, InForce, Kind, MirrorFinding, Mode, NestingError, Tree};
 
 #[test]
-fn accounts_must_match_the_group_kind() {
-    let mut t = with_ai();
-    t.set_kind("anna", Kind::Human);
+fn an_ai_account_never_joins_a_group() {
+    let mut t = tree(&["team"]);
+    t.set_kind("bot", Kind::Ai);
     assert_eq!(
         t.add_member(&"team", "bot"),
-        Err(NestingError::AiNesting {
-            group: "team",
-            path: vec!["team"]
-        })
+        Err(NestingError::AiNotMember { group: "team" })
     );
-    assert_eq!(
-        t.add_member(&"bots", "anna"),
-        Err(NestingError::AiNesting {
-            group: "bots",
-            path: vec!["bots"]
-        })
-    );
-    assert_eq!(
-        t.add_member(&"bots", "who"),
-        Err(NestingError::AiStatusUnknown { group: "bots" })
-    );
-    t.add_member(&"bots", "bot").unwrap();
+    assert!(t.direct_members(&"team").is_empty());
     t.add_member(&"team", "who").unwrap();
     assert!(
         t.direct_members(&"team").contains(&"who"),
-        "unknown stays allowed in human groups"
+        "unknown counts like a human until it is marked"
     );
 }
 
 #[test]
-fn ai_group_is_never_part_of_an_effective_edge() {
-    let mut t = with_ai();
-    let bad = |g, path: Vec<&'static str>| Err(NestingError::AiNesting { group: g, path });
-    assert_eq!(
-        t.link(&"bots", &"all", Mode::BottomUp).map(|_| ()),
-        bad("bots", vec!["bots", "all"])
-    );
-    assert_eq!(
-        t.link(&"bots", &"all", Mode::TopDown).map(|_| ()),
-        bad("bots", vec!["bots", "all"])
-    );
-    // As a parent: never, not even Single.
+fn a_group_has_no_ai_flag_so_every_group_nests_by_the_same_rules() {
+    let mut t = tree(&["bots", "all"]);
     for m in [Mode::BottomUp, Mode::TopDown, Mode::Single] {
-        assert_eq!(
-            t.link(&"team", &"bots", m).map(|_| ()),
-            bad("bots", vec!["team", "bots"])
-        );
+        let mut u = t.clone();
+        u.link(&"bots", &"all", m).unwrap();
     }
-    assert!(t.edges().is_empty());
-    t.link(&"bots", &"all", Mode::Single).unwrap();
-}
-
-#[test]
-fn ai_never_inherits_and_never_passes_rights_on() {
-    let mut t = with_ai();
-    human(&mut t, "all", "anna");
-    t.add_member(&"bots", "bot").unwrap();
-    t.link(&"bots", &"all", Mode::Single).unwrap();
-    assert_eq!(people(&t, "all"), ["anna"]);
-    assert_eq!(people(&t, "bots"), ["bot"]);
-    assert!(t.kanidm_projection().is_empty());
-}
-
-#[test]
-fn flag_changes_cannot_bypass_the_rule() {
-    let mut t = with_ai();
-    human(&mut t, "team", "anna");
-    assert!(t.set_ai(&"team", true).is_err(), "a human is in there");
-    t.add_member(&"bots", "bot").unwrap();
-    assert_eq!(
-        t.set_ai(&"bots", false),
-        Err(NestingError::AiNesting {
-            group: "bots",
-            path: vec!["bots"]
-        })
-    );
-    t.link(&"all", &"team", Mode::Single).unwrap();
-    t.add_group(Group::new("empty")).unwrap();
-    t.link(&"empty", &"all", Mode::BottomUp).unwrap();
-    assert!(
-        t.set_ai(&"empty", true).is_err(),
-        "it has an effective edge"
-    );
-    assert!(t.set_ai(&"all", true).is_err(), "it has children");
-    t.add_group(Group::new("lonely")).unwrap();
-    t.set_ai(&"lonely", true).unwrap();
-}
-
-#[test]
-fn old_data_edge_acts_like_single_and_is_reported() {
-    let t: common::T = Tree::from_parts(
-        Mode::BottomUp,
-        vec![Group::new("all"), Group::new("bots").ai()],
-        vec![Edge::new("all", "bots", Mode::BottomUp)],
-        vec![("bot", Kind::Ai), ("anna", Kind::Human)],
-        vec![("bots", "bot"), ("all", "anna")],
-    );
-    assert_eq!(
-        people(&t, "all"),
-        ["anna"],
-        "the AI does not reach the human group"
-    );
-    assert!(t.kanidm_projection().is_empty());
-    assert_eq!(
-        t.audit(),
-        [Finding::HeldBack {
-            edge: Edge::new("all", "bots", Mode::BottomUp)
-        }]
-    );
-    let plan = t.mirror_plan(&[], &[]);
-    assert!(plan.findings.contains(&MirrorFinding::HeldBack {
-        outer: "all",
-        inner: "bots"
-    }));
-    assert!(
-        plan.findings
-            .contains(&MirrorFinding::AiGroupExcluded("bots"))
-    );
+    t.link(&"all", &"bots", Mode::BottomUp).unwrap();
 }
 
 #[test]
@@ -157,38 +55,18 @@ fn re_marking_after_joining_does_not_count() {
         group: "team",
         person: "anna"
     }));
-    // The other direction: an AI re-marked as human in an AI group.
-    let mut u = with_ai();
-    u.add_member(&"bots", "bot").unwrap();
-    u.set_kind("bot", Kind::Human);
-    assert_eq!(u.in_force(&"bots", &"bot"), InForce::KindMismatch);
-    assert!(people(&u, "bots").is_empty());
 }
 
 #[test]
-fn restore_of_wrong_data_counts_nothing_and_does_not_fail() {
+fn restore_of_old_data_with_an_ai_member_counts_nothing_and_does_not_fail() {
     let t: common::T = Tree::from_parts(
         Mode::BottomUp,
-        vec![Group::new("team"), Group::new("bots").ai()],
+        vec![Group::new("team")],
         vec![],
-        vec![
-            ("bot", Kind::Ai),
-            ("anna", Kind::Human),
-            ("who", Kind::Unknown),
-        ],
-        vec![
-            ("team", "bot"),
-            ("bots", "anna"),
-            ("bots", "who"),
-            ("team", "anna"),
-        ],
+        vec![("bot", Kind::Ai), ("anna", Kind::Human)],
+        vec![("team", "bot"), ("team", "anna")],
     );
     assert_eq!(people(&t, "team"), ["anna"]);
-    assert!(people(&t, "bots").is_empty());
-    assert_eq!(t.audit().len(), 3);
-    assert_eq!(
-        t.mirror_plan(&[], &[]).findings.len(),
-        4,
-        "AiGroupExcluded plus three LeftOut"
-    );
+    assert_eq!(t.audit().len(), 1);
+    assert_eq!(t.mirror_plan(&[], &[]).findings.len(), 1, "one LeftOut");
 }
