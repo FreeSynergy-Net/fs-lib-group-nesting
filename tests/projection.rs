@@ -5,7 +5,7 @@
 
 mod common;
 use common::{directory_members, human, memberof, people, tree};
-use group_nesting::{Group, MemberOf, MirrorFinding, Mode};
+use fs_lib_group_nesting::{Group, MemberOf, MirrorFinding, Mode};
 
 fn m(member: &'static str, of: &'static str) -> MemberOf<&'static str> {
     MemberOf { member, of }

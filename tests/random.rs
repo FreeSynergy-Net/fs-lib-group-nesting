@@ -7,7 +7,7 @@
 
 mod common;
 use common::{Rng, T, directory_members, people};
-use group_nesting::{Group, Kind, MAX_NESTING_DEPTH, Mode, NestingError};
+use fs_lib_group_nesting::{Group, Kind, MAX_NESTING_DEPTH, Mode, NestingError};
 use std::collections::BTreeSet;
 
 const IDS: [&str; 14] = [
@@ -16,7 +16,7 @@ const IDS: [&str; 14] = [
 const PEOPLE: [&str; 8] = ["p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7"];
 
 fn random_tree(rng: &mut Rng) -> T {
-    let mut t: T = group_nesting::Tree::new(Mode::BottomUp);
+    let mut t: T = fs_lib_group_nesting::Tree::new(Mode::BottomUp);
     let n = 4 + rng.below(IDS.len() - 3);
     for id in &IDS[..n] {
         t.add_group(Group::new(*id)).unwrap();
@@ -34,7 +34,7 @@ fn naive(t: &T, group: &'static str) -> BTreeSet<&'static str> {
     let mut reach: BTreeSet<(&str, &str)> = t
         .edges()
         .iter()
-        .filter_map(group_nesting::Edge::arc)
+        .filter_map(fs_lib_group_nesting::Edge::arc)
         .collect();
     for k in &ids {
         for i in &ids {

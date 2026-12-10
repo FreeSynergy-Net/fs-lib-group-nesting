@@ -5,7 +5,7 @@
 
 mod common;
 use common::{human, tree};
-use group_nesting::{Mode, NestingEffect, NestingError};
+use fs_lib_group_nesting::{Mode, NestingEffect, NestingError};
 
 #[test]
 fn counts_groups_and_people_over_the_whole_closure() {

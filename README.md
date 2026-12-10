@@ -1,4 +1,4 @@
-# group-nesting
+# fs-lib-group-nesting
 
 Group nesting modes for directories that nest groups in one direction only (Kanidm and similar).
 
@@ -40,7 +40,7 @@ There are no AI groups, and an AI is never a member of a group (ADR 0091, 0095):
 ## Example
 
 ```rust
-use group_nesting::{Group, Kind, Mode, Tree};
+use fs_lib_group_nesting::{Group, Kind, Mode, Tree};
 
 let mut tree: Tree<&str, &str> = Tree::new(Mode::BottomUp);
 for id in ["chefs", "vize"] {
@@ -57,7 +57,7 @@ assert_eq!(tree.effective_members(&"vize")[0].person, "carla");
 let plan = tree.mirror_plan(&[], &[]);
 assert_eq!(plan.add[0].member, "chefs");
 assert_eq!(plan.add[0].of, "vize");
-# Ok::<(), group_nesting::NestingError<&str>>(())
+# Ok::<(), fs_lib_group_nesting::NestingError<&str>>(())
 ```
 
 `mirror_plan(current, managed)` compares the wanted edges with the directory: it lists edges to add, edges to remove (only those the caller wrote itself, `managed`) and findings. An edge somebody made by hand in the directory is `ForeignNesting`, never removed silently.

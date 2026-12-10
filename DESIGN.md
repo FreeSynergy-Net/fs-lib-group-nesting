@@ -1,4 +1,4 @@
-# group-nesting: design
+# fs-lib-group-nesting: design
 
 A small, standalone rule engine for nested groups. It owns the hierarchy logic (modes, checks, effective members, projection) and nothing else. It is written so that others, Kanidm included, can take it over.
 

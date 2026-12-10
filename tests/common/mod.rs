@@ -3,7 +3,7 @@
 //! Pattern: none (free helper functions).
 #![allow(dead_code)]
 
-use group_nesting::{Group, Kind, MemberOf, Mode, Tree};
+use fs_lib_group_nesting::{Group, Kind, MemberOf, Mode, Tree};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub type T = Tree<&'static str, &'static str>;

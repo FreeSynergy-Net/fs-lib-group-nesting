@@ -5,7 +5,7 @@
 
 mod common;
 use common::{human, memberof, people, tree};
-use group_nesting::{MemberOf, Mode, NestingError};
+use fs_lib_group_nesting::{MemberOf, Mode, NestingError};
 
 #[test]
 fn cycle_over_mixed_directions_is_found_after_the_reversal() {
@@ -163,8 +163,8 @@ fn kanidm_itself_accepts_cycles_which_is_why_we_refuse_them() {
 
 #[test]
 fn old_data_with_a_cycle_terminates_and_is_reported() {
-    use group_nesting::{Edge, Finding, Group, Kind};
-    let t: group_nesting::Tree<&str, &str> = group_nesting::Tree::from_parts(
+    use fs_lib_group_nesting::{Edge, Finding, Group, Kind};
+    let t: fs_lib_group_nesting::Tree<&str, &str> = fs_lib_group_nesting::Tree::from_parts(
         Mode::BottomUp,
         vec![Group::new("a"), Group::new("b")],
         vec![

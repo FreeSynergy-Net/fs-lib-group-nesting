@@ -5,7 +5,7 @@
 
 mod common;
 use common::tree;
-use group_nesting::{Depth, Group, MAX_NESTING_DEPTH, Mode, NestingError};
+use fs_lib_group_nesting::{Depth, Group, MAX_NESTING_DEPTH, Mode, NestingError};
 
 const NAMES: [&str; 20] = [
     "g0", "g1", "g2", "g3", "g4", "g5", "g6", "g7", "g8", "g9", "g10", "g11", "g12", "g13", "g14",

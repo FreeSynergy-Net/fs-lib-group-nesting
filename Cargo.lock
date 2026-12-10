@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "group-nesting"
+name = "fs-lib-group-nesting"
 version = "0.0.1"

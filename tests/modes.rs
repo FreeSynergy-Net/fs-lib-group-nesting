@@ -5,7 +5,7 @@
 
 mod common;
 use common::{human, people, tree};
-use group_nesting::{MemberOf, Mode, NestingError};
+use fs_lib_group_nesting::{MemberOf, Mode, NestingError};
 
 #[test]
 fn bottom_up_members_count_upward() {
@@ -142,7 +142,7 @@ fn unlink_and_unknown_groups() {
     );
     assert!(t.effective_members(&"z").is_empty());
     assert_eq!(
-        t.add_group(group_nesting::Group::new("a")),
+        t.add_group(fs_lib_group_nesting::Group::new("a")),
         Err(NestingError::DuplicateGroup("a"))
     );
 }

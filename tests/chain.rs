@@ -5,7 +5,7 @@
 
 mod common;
 use common::{directory_members, human, people, tree};
-use group_nesting::Mode;
+use fs_lib_group_nesting::Mode;
 
 const LEVELS: [&str; 8] = ["l1", "l2", "l3", "l4", "l5", "l6", "l7", "chefs"];
 
@@ -13,7 +13,7 @@ const LEVELS: [&str; 8] = ["l1", "l2", "l3", "l4", "l5", "l6", "l7", "chefs"];
 fn org(mode: Mode) -> common::T {
     let mut t = tree(&LEVELS);
     for g in ["side5a", "side5b", "side2", "side2x"] {
-        t.add_group(group_nesting::Group::new(g)).unwrap();
+        t.add_group(fs_lib_group_nesting::Group::new(g)).unwrap();
     }
     for pair in LEVELS.windows(2) {
         t.link(&pair[0], &pair[1], mode).unwrap();

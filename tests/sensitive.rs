@@ -4,7 +4,7 @@
 #![allow(clippy::assert_is_empty)]
 
 mod common;
-use group_nesting::{Conflict, Group, Mode, NestingError, Tree};
+use fs_lib_group_nesting::{Conflict, Group, Mode, NestingError, Tree};
 
 fn pair() -> Tree<&'static str, &'static str> {
     let mut t = Tree::new(Mode::BottomUp);
