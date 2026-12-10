@@ -6,6 +6,8 @@
 use fs_lib_group_nesting::{Group, Kind, MemberOf, Mode, Tree};
 use std::collections::{BTreeMap, BTreeSet};
 
+pub mod rulebench;
+
 pub type T = Tree<&'static str, &'static str>;
 
 /// A tree of ordinary groups with the given ids.
