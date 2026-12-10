@@ -45,7 +45,7 @@ pub struct EffectiveMember<G, P> {
     pub inherited: Vec<Inherited<G>>,
 }
 
-impl<G: GroupId, P: Clone + Ord> Tree<G, P> {
+impl<G: GroupId, P: Clone + Ord + 'static> Tree<G, P> {
     /// Effective members of `group`: its direct members and the direct members of every group `X`
     /// with a directed path `X -> ... -> group` in the membership graph (all arcs, `BottomUp` and
     /// `TopDown` may mix, like Kanidm's `memberof`). Memberships of the wrong account kind do not

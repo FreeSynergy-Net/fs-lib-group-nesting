@@ -4,31 +4,34 @@
 //! the rules first and changes nothing on error) + Builder-style loaders (`from_parts` for stored
 //! data that is NOT checked, see `audit`).
 
-use crate::check::{Groups, check_sensitive};
-use crate::depth::Depth;
+use crate::change::{Change, Proposal};
+use crate::depth::DepthLimit;
 use crate::error::NestingError;
 use crate::group::{Group, GroupId, InForce, Kind};
 use crate::mode::{Edge, Mode};
+use crate::rules::NestingRules;
 use std::collections::{BTreeMap, BTreeSet};
+
+pub(crate) type Groups<G> = BTreeMap<G, Group<G>>;
 
 /// A forest of groups with edges, account kinds and direct members. `G` = group id, `P` = person id.
 #[derive(Clone, Debug)]
 pub struct Tree<G, P> {
     pub(crate) default_mode: Mode,
-    pub(crate) max_depth: Depth,
+    pub(crate) max_depth: DepthLimit,
     pub(crate) groups: Groups<G>,
     pub(crate) edges: Vec<Edge<G>>,
     pub(crate) kinds: BTreeMap<P, Kind>,
     pub(crate) direct: BTreeMap<G, BTreeSet<P>>,
 }
 
-impl<G: GroupId, P: Clone + Ord> Tree<G, P> {
+impl<G: GroupId, P: Clone + Ord + 'static> Tree<G, P> {
     /// An empty tree. `default_mode` is the mode `link_default` uses (one default per tree).
     #[must_use]
     pub fn new(default_mode: Mode) -> Self {
         Self {
             default_mode,
-            max_depth: Depth::default(),
+            max_depth: DepthLimit::default(),
             groups: BTreeMap::new(),
             edges: Vec::new(),
             kinds: BTreeMap::new(),
@@ -57,16 +60,16 @@ impl<G: GroupId, P: Clone + Ord> Tree<G, P> {
         tree
     }
 
-    /// The same tree with another depth limit (a profile may only lower it, see [`Depth`]).
+    /// The same tree with another depth limit (a profile may only lower it, see [`DepthLimit`]).
     #[must_use]
-    pub fn with_max_depth(mut self, max: Depth) -> Self {
+    pub fn with_max_depth(mut self, max: DepthLimit) -> Self {
         self.max_depth = max;
         self
     }
 
     /// The depth limit that `link` and `change_mode` apply.
     #[must_use]
-    pub fn max_depth(&self) -> Depth {
+    pub fn max_depth(&self) -> DepthLimit {
         self.max_depth
     }
 
@@ -113,6 +116,25 @@ impl<G: GroupId, P: Clone + Ord> Tree<G, P> {
         }
     }
 
+    /// Asks the rules of nesting (after the bookkeeping facts) whether `change` may be made. Writes
+    /// nothing: the caller does the change only on `Ok`.
+    pub(crate) fn admit(&self, change: &Change<G, P>) -> Result<(), NestingError<G>> {
+        change.precondition(self)?;
+        NestingRules::standard(self.max_depth).verdict(&Proposal::new(self, change.clone()))
+    }
+
+    /// The edge of this pair, if there is one.
+    pub(crate) fn edge_of(&self, lower: &G, upper: &G) -> Option<&Edge<G>> {
+        self.edge_at(lower, upper).map(|at| &self.edges[at])
+    }
+
+    /// The place of the edge of this pair.
+    pub(crate) fn edge_at(&self, lower: &G, upper: &G) -> Option<usize> {
+        self.edges
+            .iter()
+            .position(|e| e.lower == *lower && e.upper == *upper)
+    }
+
     /// The kind of an account; `Unknown` if never set.
     #[must_use]
     pub fn kind(&self, person: &P) -> Kind {
@@ -130,13 +152,12 @@ impl<G: GroupId, P: Clone + Ord> Tree<G, P> {
     /// # Errors
     /// `UnknownGroup`; `AiNotMember` for an AI account (an AI is never a member).
     pub fn add_member(&mut self, group: &G, person: P) -> Result<(), NestingError<G>> {
-        self.known(group)?;
-        if self.kind(&person) == Kind::Ai {
-            return Err(NestingError::AiNotMember {
-                group: group.clone(),
-            });
-        }
-        self.direct.entry(group.clone()).or_default().insert(person);
+        let change = Change::AddMember {
+            group: group.clone(),
+            person,
+        };
+        self.admit(&change)?;
+        change.apply(self);
         Ok(())
     }
 
@@ -172,14 +193,12 @@ impl<G: GroupId, P: Clone + Ord> Tree<G, P> {
     /// `UnknownGroup`; `ModeConflict` if an effective edge would then join a sensitive and a
     /// non-sensitive group.
     pub fn set_sensitive(&mut self, group: &G, sensitive: bool) -> Result<(), NestingError<G>> {
-        self.known(group)?;
-        let mut probe = self.groups.clone();
-        if let Some(g) = probe.get_mut(group) {
-            g.sensitive = sensitive;
-        }
-        let arcs: Vec<(G, G)> = self.edges.iter().filter_map(Edge::arc).collect();
-        check_sensitive(&probe, &arcs)?;
-        self.groups = probe;
+        let change = Change::SetSensitive {
+            group: group.clone(),
+            sensitive,
+        };
+        self.admit(&change)?;
+        change.apply(self);
         Ok(())
     }
 }

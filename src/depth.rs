@@ -2,25 +2,28 @@
 //!
 //! Pattern: Value Object (a limit that carries its own floor rule: parse, don't validate).
 
-use crate::MAX_NESTING_DEPTH;
+/// The structural ceiling of the limit (contract `fs-group-directory`): a security floor that no
+/// caller and no profile may raise. It is private on purpose: the default and every lower limit come
+/// in as data, handed to [`DepthLimit::new`].
+const CEILING: u32 = 16;
 
-/// The longest allowed chain of arcs in the member graph. The contract constant
-/// [`MAX_NESTING_DEPTH`] is the ceiling; a profile may lower it, never raise it, so a value above
-/// the ceiling is cut to it when the object is made.
+/// The longest allowed chain of arcs in the member graph (`Single` edges have no arc and do not
+/// count; 16 arcs are 17 groups). The caller hands in the limit it wants (from a profile); a value
+/// above the ceiling is cut to it when the object is made, so the limit can only be lowered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Depth(u32);
+pub struct DepthLimit(u32);
 
-impl Depth {
+impl DepthLimit {
     /// A limit of `arcs` arcs, cut to the ceiling.
     #[must_use]
     pub fn new(arcs: u32) -> Self {
-        Self(arcs.min(MAX_NESTING_DEPTH))
+        Self(arcs.min(CEILING))
     }
 
-    /// The ceiling itself: the default until a profile asks for less.
+    /// The ceiling itself: what a tree applies until the caller hands in a lower limit.
     #[must_use]
     pub fn ceiling() -> Self {
-        Self(MAX_NESTING_DEPTH)
+        Self(CEILING)
     }
 
     /// The number of arcs.
@@ -30,7 +33,7 @@ impl Depth {
     }
 }
 
-impl Default for Depth {
+impl Default for DepthLimit {
     fn default() -> Self {
         Self::ceiling()
     }

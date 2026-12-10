@@ -1,8 +1,8 @@
 //! Typed errors of the checks.
 //!
-//! Pattern: Value Object (error enum, one variant per rule).
+//! Pattern: Value Object (error enum, one variant per rule; it is also the "no" of the decision standard, see `why.rs`).
 
-use crate::depth::Depth;
+use crate::depth::DepthLimit;
 use std::fmt;
 
 /// Which pair of modes or flags cannot go together.
@@ -50,7 +50,7 @@ pub enum NestingError<G> {
     /// A chain of the member graph would be longer than the depth limit.
     TooDeep {
         /// The limit that was applied.
-        max: Depth,
+        max: DepthLimit,
     },
     /// Modes or flags do not fit together.
     ModeConflict(Conflict<G>),
@@ -59,6 +59,9 @@ pub enum NestingError<G> {
         /// The group the AI was to join.
         group: G,
     },
+    /// The rules gave no answer (never happens with the standard rules): fail-closed, the change is
+    /// refused.
+    Undecided,
 }
 
 impl<G: fmt::Debug> fmt::Display for NestingError<G> {
@@ -80,6 +83,7 @@ impl<G: fmt::Debug> fmt::Display for NestingError<G> {
                     "sensitive and open group may not be linked: {from:?} -> {to:?}"
                 )
             }
+            Self::Undecided => write!(f, "the rules gave no answer"),
             Self::AiNotMember { group } => {
                 write!(f, "an AI account is never a member (group {group:?})")
             }

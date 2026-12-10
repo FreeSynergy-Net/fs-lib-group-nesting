@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+0.0.2 (v0.0.1 is tagged on the old commit; never retagged): the rules are objects of the decision standard.
+
+- `fs-kernel-decision` 0.6 and `fs-kernel-registry` 0.6 (registry `freesynergy`) are now dependencies (the kit as dev-dependency).
+- Each rule is an object implementing `Decide<Proposal>`: `NoCycle`, `WithinDepth`, `SensitiveFlow`, `AiNotMember`; `NestingRules` = `All` of them, yes = `NestingEffect`, nothing is written by deciding. `Tree::link`, `change_mode`, `set_sensitive`, `add_member` ask the rules and write only on yes.
+- `NestingError` implements `Why` (kinds conflict / forbidden / not-found, codes `nesting.*`); new variant `Undecided` (fail-closed).
+- Breaking: `Depth` is `DepthLimit`; `MAX_NESTING_DEPTH` is gone (the ceiling 16 is a private floor inside `DepthLimit`); `NestingEffect::mode` is an `Option`; `GroupId` also needs `Send + Sync + 'static`, person ids `'static`.
+
 Brought to the rule of the contract `fs-group-directory` (breaking, 0.0.x):
 
 - No AI groups (`Group::ai`, `set_ai`, `HeldBack`, `AiGroupExcluded`, `AiStatusUnknown` gone); an AI account is never a member: `AiNesting` becomes `AiNotMember { group }`.

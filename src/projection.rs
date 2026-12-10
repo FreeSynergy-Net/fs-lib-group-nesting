@@ -58,7 +58,7 @@ pub struct MirrorPlan<G, P> {
     pub findings: Vec<MirrorFinding<G, P>>,
 }
 
-impl<G: GroupId, P: Clone + Ord> Tree<G, P> {
+impl<G: GroupId, P: Clone + Ord + 'static> Tree<G, P> {
     fn mirrored(&self, g: &G) -> bool {
         self.groups.get(g).is_some_and(crate::Group::is_mirrored)
     }

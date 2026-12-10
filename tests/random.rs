@@ -7,7 +7,7 @@
 
 mod common;
 use common::{Rng, T, directory_members, people};
-use fs_lib_group_nesting::{Group, Kind, MAX_NESTING_DEPTH, Mode, NestingError};
+use fs_lib_group_nesting::{DepthLimit, Group, Kind, Mode, NestingError};
 use std::collections::BTreeSet;
 
 const IDS: [&str; 14] = [
@@ -113,8 +113,13 @@ fn depth_ok(t: &T) -> bool {
             .collect();
         next.iter().all(|n| left > 0 && deepest(t, n, left - 1))
     }
-    t.groups()
-        .all(|g| deepest(t, g.id, t.max_depth().get().min(MAX_NESTING_DEPTH)))
+    t.groups().all(|g| {
+        deepest(
+            t,
+            g.id,
+            t.max_depth().get().min(DepthLimit::ceiling().get()),
+        )
+    })
 }
 
 #[test]

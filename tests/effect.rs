@@ -19,7 +19,7 @@ fn counts_groups_and_people_over_the_whole_closure() {
     assert_eq!(
         e,
         NestingEffect {
-            mode: Mode::BottomUp,
+            mode: Some(Mode::BottomUp),
             groups_affected: 2,
             persons_gained: 2,
             persons_lost: 0

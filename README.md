@@ -25,7 +25,7 @@ Kanidm's own `memberof` closure does the work (checked against `server/lib/src/p
 ## What it checks before anything reaches the directory
 
 1. **No cycles in the member graph.** Mixing `BottomUp` and `TopDown` can create A in B and B in A. The directed member graph is built AFTER reversing the `TopDown` edges; a cycle is `NestingError::Cycle { path }` with `path = [u, v, ..., u]` (of several shortest ways the smallest in id order; a self edge is `[A, A]` in every mode). A cycle in the tree that a `Single` edge closes is allowed ("listed in"): `Single` has no arc, changes no effective member and is never mirrored. Kanidm would accept a member cycle and make every group in it a member of every other.
-2. **Depth limit**: at most `MAX_NESTING_DEPTH` = 16 arcs in a chain of the member graph (`TooDeep`); `Single` edges do not count. The limit a tree applies is a `Depth` handed in (`Tree::with_max_depth`, default the ceiling): a profile may lower it, a higher value is cut to the ceiling.
+2. **Depth limit**: at most 16 arcs (the ceiling inside `DepthLimit`, private, no caller can raise it) in a chain of the member graph (`TooDeep`); `Single` edges do not count. The limit a tree applies is a `DepthLimit` handed in (`Tree::with_max_depth`, default the ceiling): a profile may lower it, a higher value is cut to the ceiling.
 3. **Sensitive groups stay apart**: no effective edge between a sensitive group (GDPR Art. 9) and a non-sensitive one, in either direction (`ModeConflict(SensitiveFlow)`). `Single` is allowed.
 4. **One edge per pair**: a second edge for the same pair, in any mode, is `AlreadyThere`; the way to another mode is `change_mode`. Diamonds are fine; every person counts once per group.
 

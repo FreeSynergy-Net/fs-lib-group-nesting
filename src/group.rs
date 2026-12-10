@@ -4,10 +4,10 @@
 
 use std::fmt::Debug;
 
-/// What a group id must be: cheap to clone, ordered (for deterministic output), hashable and
-/// printable in errors. Implemented for every such type; nothing to do for callers.
-pub trait GroupId: Clone + Ord + std::hash::Hash + Debug {}
-impl<T: Clone + Ord + std::hash::Hash + Debug> GroupId for T {}
+/// What a group id must be: cheap to clone, ordered (for deterministic output), hashable,
+/// printable in errors and shareable (the rules are objects that may be used from several threads). Implemented for every such type; nothing to do for callers.
+pub trait GroupId: Clone + Ord + std::hash::Hash + Debug + Send + Sync + 'static {}
+impl<T: Clone + Ord + std::hash::Hash + Debug + Send + Sync + 'static> GroupId for T {}
 
 /// A group and the few flags the rules need.
 #[derive(Clone, Debug, PartialEq, Eq)]

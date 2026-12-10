@@ -4,7 +4,7 @@ A small, standalone rule engine for nested groups. It owns the hierarchy logic (
 
 ## Aims
 
-- **Standalone**: no FreeSynergy dependency, no async runtime, no dependencies at all (std only). `thiserror` was left out on purpose: the one error enum has a hand-written `Display`, so there is nothing to audit.
+- **Small**: two dependencies, both of the standard (`fs-kernel-decision`: the `Decide` trait every rule extends; `fs-kernel-registry`: `Keyed`), no async runtime. The one error enum has a hand-written `Display`.
 - **Generic ids**: `Tree<G, P>` with `G: GroupId` (`Clone + Ord + Hash + Debug`, blanket-implemented) and `P: Clone + Ord`. The caller maps its own ids (a `From` or a lookup table).
 - **Deterministic**: `BTreeMap`/`BTreeSet` everywhere, so results and findings come in a fixed order.
 - **Safe on bad data**: nothing panics, `unsafe` is forbidden, searches track visited nodes, so even a stored cycle terminates.
@@ -16,10 +16,13 @@ A small, standalone rule engine for nested groups. It owns the hierarchy logic (
 | `mode.rs` | `Mode`, `Edge`, the reversal (`Edge::arc`) | Value Object |
 | `group.rs` | `Group`, `Kind`, `InForce`, `GroupId` | Value Object |
 | `error.rs` | `NestingError`, `Conflict` | Value Object |
-| `depth.rs` | `Depth` (limit, ceiling = contract constant) | Value Object |
+| `depth.rs` | `DepthLimit` (limit; the ceiling 16 is private inside) | Value Object |
 | `graph.rs` | shortest path, longest chain, adjacency | helper functions |
-| `check.rs` | the per-edge rules in a fixed order | Specification |
-| `tree.rs` | `Tree`: groups, kinds, members; checked mutations; `from_parts` | Aggregate |
+| `change.rs` | `Change` (closed set) and `Proposal` (the one input of every rule) | Parameter Object |
+| `rule_cycle.rs`, `rule_depth.rs`, `rule_sensitive.rs`, `rule_ai.rs` | one rule each, `Decide<Proposal>` | Specification |
+| `rules.rs` | `NestingRules` = `All` of the four, yes = `NestingEffect`; `Cleared` | Composite |
+| `why.rs`, `kinds.rs` | `NestingError` as `Why`; problem kinds | Strategy |
+| `tree.rs` | `Tree`: groups, kinds, members; asks the rules, writes on yes; `from_parts` | Aggregate |
 | `edges.rs` | `link`, `change_mode`, `unlink`; the arcs in force | Command-style methods |
 | `members.rs` | effective members with origin; concealed origin | Specification |
 | `effect.rs` | `nesting_effect` (numbers, tried on a copy) | Value Object, probe |
@@ -32,7 +35,7 @@ Files stay under 300 lines; each has a `Pattern:` line.
 
 - **Edge** = `(upper, lower, mode)`. The tree edge always points lower to upper. The **arc** of the membership graph reads "X is a member of Y": `BottomUp` = lower in upper, `TopDown` = upper in lower, `Single` has none.
 - **Order of checks** for a new edge: pair known, `AlreadyThere`, self edge, member cycle (after the reversal; `Single` has none), depth, sensitive flow. Nothing is changed on error.
-- **Depth** counts arcs of the member graph (16 arcs = 17 groups); `Single` edges do not count. The limit is a `Depth` object handed to the tree (data, default and ceiling `MAX_NESTING_DEPTH`; a profile may only lower it). A zigzag of alternating modes makes a long chain in a flat tree and is counted.
+- **Depth** counts arcs of the member graph (16 arcs = 17 groups); `Single` edges do not count. The limit is a `DepthLimit` object handed to the tree (data, default and ceiling `MAX_NESTING_DEPTH`; a profile may only lower it). A zigzag of alternating modes makes a long chain in a flat tree and is counted.
 - **Effective members** of G: direct members of G plus direct members of every X with a directed path X to G in the membership graph (modes may mix, like `memberof`). One backward breadth-first search from G, O(groups + edges + memberships); the first find per source is the shortest path, which is the origin (`Inherited::via`). A viewer who may not read a group sees a concealed origin (`Inherited::concealed`).
 - **Sensitive**: an arc whose ends differ in `sensitive` is refused in both directions. Reason: into a sensitive group people would become effective members without joining; out of it, special-category membership would show up in an open group.
 - **AI rule**: see README. No AI groups; `add_member` refuses an AI account; loaded data is tolerated and reported: an AI membership does not count.

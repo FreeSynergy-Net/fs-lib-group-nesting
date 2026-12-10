@@ -1,6 +1,6 @@
 [package]
 name = "fs-lib-group-nesting"
-version = "0.0.1"
+version = "0.0.2"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
@@ -12,5 +12,11 @@ readme = "README.md"
 keywords = ["groups", "nesting", "kanidm", "access-control", "hierarchy"]
 categories = ["data-structures", "algorithms"]
 
-# No dependencies on purpose: std only.
+# The decision standard (the one trait every rule extends) and its registry key trait. The registry `freesynergy` is declared in .cargo/config.toml.
 [dependencies]
+fs-kernel-decision = { version = "0.6", registry = "freesynergy" }
+fs-kernel-registry = { version = "0.6", registry = "freesynergy" }
+
+[dev-dependencies]
+# The conformance kit (test equipment), run by every rule.
+fs-kernel-decision = { version = "0.6", registry = "freesynergy", features = ["kit"] }

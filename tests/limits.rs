@@ -5,7 +5,7 @@
 
 mod common;
 use common::tree;
-use fs_lib_group_nesting::{Depth, Group, MAX_NESTING_DEPTH, Mode, NestingError};
+use fs_lib_group_nesting::{DepthLimit, Group, Mode, NestingError};
 
 const NAMES: [&str; 20] = [
     "g0", "g1", "g2", "g3", "g4", "g5", "g6", "g7", "g8", "g9", "g10", "g11", "g12", "g13", "g14",
@@ -22,14 +22,14 @@ fn chain(mode: Mode, edges: usize) -> Result<common::T, NestingError<&'static st
 
 #[test]
 fn limit_is_sixteen_arcs() {
-    assert_eq!(MAX_NESTING_DEPTH, 16);
-    assert_eq!(Depth::default().get(), 16);
+    assert_eq!(DepthLimit::ceiling().get(), 16);
+    assert_eq!(DepthLimit::default().get(), 16);
     for mode in [Mode::BottomUp, Mode::TopDown] {
         assert!(chain(mode, 16).is_ok(), "16 arcs in {mode:?}");
         assert_eq!(
             chain(mode, 17).err(),
             Some(NestingError::TooDeep {
-                max: Depth::ceiling()
+                max: DepthLimit::ceiling()
             }),
             "17 arcs in {mode:?}"
         );
@@ -47,18 +47,20 @@ fn single_edges_have_no_arc_and_do_not_count() {
 #[test]
 fn a_profile_may_lower_the_limit_but_not_raise_it() {
     assert_eq!(
-        Depth::new(99),
-        Depth::ceiling(),
+        DepthLimit::new(99),
+        DepthLimit::ceiling(),
         "cut to the contract ceiling"
     );
-    let mut t = tree(&NAMES[..=5]).with_max_depth(Depth::new(3));
+    let mut t = tree(&NAMES[..=5]).with_max_depth(DepthLimit::new(3));
     assert_eq!(t.max_depth().get(), 3);
     for i in 0..3 {
         t.link(&NAMES[i], &NAMES[i + 1], Mode::BottomUp).unwrap();
     }
     assert_eq!(
         t.link(&NAMES[3], &NAMES[4], Mode::BottomUp),
-        Err(NestingError::TooDeep { max: Depth::new(3) })
+        Err(NestingError::TooDeep {
+            max: DepthLimit::new(3)
+        })
     );
     t.link(&NAMES[3], &NAMES[4], Mode::Single).unwrap();
 }
@@ -84,7 +86,7 @@ fn member_chain_is_limited_although_the_tree_is_flat() {
     assert_eq!(
         t.link(&lower, &upper, mode),
         Err(NestingError::TooDeep {
-            max: Depth::ceiling()
+            max: DepthLimit::ceiling()
         })
     );
 }
@@ -101,7 +103,7 @@ fn change_mode_is_checked_against_depth() {
     assert_eq!(
         t.change_mode(&lower, &upper, mode),
         Err(NestingError::TooDeep {
-            max: Depth::ceiling()
+            max: DepthLimit::ceiling()
         })
     );
     assert_eq!(t.edges().len(), 17);
@@ -114,7 +116,7 @@ fn adding_a_parent_above_the_top_is_too_deep() {
     assert_eq!(
         t.link(&"g16", &"extra", Mode::BottomUp),
         Err(NestingError::TooDeep {
-            max: Depth::ceiling()
+            max: DepthLimit::ceiling()
         })
     );
     t.link(&"g16", &"extra", Mode::Single).unwrap();
