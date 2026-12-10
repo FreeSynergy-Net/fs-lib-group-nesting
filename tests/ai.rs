@@ -5,7 +5,9 @@
 
 mod common;
 use common::{human, people, tree};
-use fs_lib_group_nesting::{Finding, Group, InForce, Kind, MirrorFinding, Mode, NestingError, Tree};
+use fs_lib_group_nesting::{
+    Finding, Group, InForce, Kind, MirrorFinding, Mode, NestingError, Tree,
+};
 
 #[test]
 fn an_ai_account_never_joins_a_group() {
