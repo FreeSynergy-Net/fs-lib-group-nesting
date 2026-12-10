@@ -108,15 +108,7 @@ impl<G: GroupId, P: Clone + Ord + 'static> Tree<G, P> {
         Ok(())
     }
 
-    pub(crate) fn known(&self, id: &G) -> Result<(), NestingError<G>> {
-        if self.groups.contains_key(id) {
-            Ok(())
-        } else {
-            Err(NestingError::UnknownGroup(id.clone()))
-        }
-    }
-
-    /// Asks the rules of nesting (after the bookkeeping facts) whether `change` may be made. Writes
+    /// Asks the bookkeeping facts, then the rules of nesting (the first of which is `KnownGroups`), whether `change` may be made. Writes
     /// nothing: the caller does the change only on `Ok`.
     pub(crate) fn admit(&self, change: &Change<G, P>) -> Result<(), NestingError<G>> {
         change.precondition(self)?;

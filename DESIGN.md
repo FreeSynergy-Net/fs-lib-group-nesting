@@ -27,15 +27,15 @@ A small, standalone rule engine for nested groups. It owns the hierarchy logic (
 | `members.rs` | effective members with origin; concealed origin | Specification |
 | `effect.rs` | `nesting_effect` (numbers, tried on a copy) | Value Object, probe |
 | `audit.rs` | findings on loaded data | Report |
-| `projection.rs` | `kanidm_projection`, `mirror_plan` | Adapter, Template Method |
+| `projection.rs` | `kanidm_projection`, `mirror_plan` (TRANSITIONAL: moves to the `Mirroring` implementor in fs-module-group; not part of the rules) | Adapter, Template Method |
 
 Files stay under 300 lines; each has a `Pattern:` line.
 
 ## Rules
 
 - **Edge** = `(upper, lower, mode)`. The tree edge always points lower to upper. The **arc** of the membership graph reads "X is a member of Y": `BottomUp` = lower in upper, `TopDown` = upper in lower, `Single` has none.
-- **Order of checks** for a new edge: pair known, `AlreadyThere`, self edge, member cycle (after the reversal; `Single` has none), depth, sensitive flow. Nothing is changed on error.
-- **Depth** counts arcs of the member graph (16 arcs = 17 groups); `Single` edges do not count. The limit is a `DepthLimit` object handed to the tree (data, default and ceiling `MAX_NESTING_DEPTH`; a profile may only lower it). A zigzag of alternating modes makes a long chain in a flat tree and is counted.
+- **Order of checks** for a new edge: groups known (`KnownGroups`), `AlreadyThere`, self edge, member cycle (after the reversal; `Single` has none), depth, sensitive flow. Nothing is changed on error.
+- **Depth** counts arcs of the member graph (16 arcs = 17 groups); `Single` edges do not count. The limit is a `DepthLimit` object handed to the tree (data; the ceiling 16 is a private floor inside `DepthLimit`; a profile may only lower it). A zigzag of alternating modes makes a long chain in a flat tree and is counted.
 - **Effective members** of G: direct members of G plus direct members of every X with a directed path X to G in the membership graph (modes may mix, like `memberof`). One backward breadth-first search from G, O(groups + edges + memberships); the first find per source is the shortest path, which is the origin (`Inherited::via`). A viewer who may not read a group sees a concealed origin (`Inherited::concealed`).
 - **Sensitive**: an arc whose ends differ in `sensitive` is refused in both directions. Reason: into a sensitive group people would become effective members without joining; out of it, special-category membership would show up in an open group.
 - **AI rule**: see README. No AI groups; `add_member` refuses an AI account; loaded data is tolerated and reported: an AI membership does not count.

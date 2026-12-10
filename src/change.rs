@@ -61,24 +61,29 @@ impl<G: GroupId, P: Clone + Ord + 'static> Change<G, P> {
         }
     }
 
-    /// The facts that are not a rule of nesting but bookkeeping: the groups are known, the pair is
-    /// (not) there. These stay plain errors, asked before the rules.
+    /// The groups this change is about.
+    #[must_use]
+    pub fn groups(&self) -> Vec<&G> {
+        match self {
+            Self::Link(edge) | Self::ChangeMode(edge) => vec![&edge.lower, &edge.upper],
+            Self::SetSensitive { group, .. } | Self::AddMember { group, .. } => vec![group],
+        }
+    }
+
+    /// The facts that are not a rule of nesting but bookkeeping: the pair is (not) there. These stay
+    /// plain errors. That the groups are known is a rule (`KnownGroups`), asked first.
     ///
     /// # Errors
-    /// `UnknownGroup`, `AlreadyThere`, `NotLinked`.
+    /// `AlreadyThere`, `NotLinked`.
     pub(crate) fn precondition(&self, tree: &Tree<G, P>) -> Result<(), NestingError<G>> {
         match self {
-            Self::Link(edge) => {
-                tree.known(&edge.lower)?;
-                tree.known(&edge.upper)?;
-                match tree.edge_of(&edge.lower, &edge.upper) {
-                    Some(_) => Err(NestingError::AlreadyThere {
-                        upper: edge.upper.clone(),
-                        lower: edge.lower.clone(),
-                    }),
-                    None => Ok(()),
-                }
-            }
+            Self::Link(edge) => match tree.edge_of(&edge.lower, &edge.upper) {
+                Some(_) => Err(NestingError::AlreadyThere {
+                    upper: edge.upper.clone(),
+                    lower: edge.lower.clone(),
+                }),
+                None => Ok(()),
+            },
             Self::ChangeMode(edge) => match tree.edge_of(&edge.lower, &edge.upper) {
                 None => Err(NestingError::NotLinked {
                     upper: edge.upper.clone(),
@@ -90,7 +95,7 @@ impl<G: GroupId, P: Clone + Ord + 'static> Change<G, P> {
                 }),
                 Some(_) => Ok(()),
             },
-            Self::SetSensitive { group, .. } | Self::AddMember { group, .. } => tree.known(group),
+            Self::SetSensitive { .. } | Self::AddMember { .. } => Ok(()),
         }
     }
 

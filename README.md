@@ -2,6 +2,8 @@
 
 Group nesting modes for directories that nest groups in one direction only (Kanidm and similar).
 
+The Kanidm projection (`MirrorPlan`, `mirror_plan`) is a transitional helper in this crate: it moves to the mirroring module of `fs-module-group` and is not part of the rules.
+
 **Standalone.** No dependencies, no async runtime, no knowledge of any product. Group and person ids are generic. Licence: MIT OR Apache-2.0.
 
 ## The problem

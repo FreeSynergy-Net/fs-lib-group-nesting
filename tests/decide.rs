@@ -6,8 +6,8 @@
 use fs_kernel_decision::kit::{self, Case, Fixture, Options, ReadySuite, RuleId, run};
 use fs_kernel_decision::{All, Decide, ProblemKind, Ready, ReasonCode, Ruling, Why};
 use fs_lib_group_nesting::{
-    AiNotMember, Change, Cleared, Conflict, DepthLimit, Edge, Group, Kind, Mode, NestingError,
-    NestingRules, NoCycle, Proposal, SensitiveFlow, Tree, WithinDepth,
+    AiNotMember, Change, Cleared, Conflict, DepthLimit, Edge, Group, Kind, KnownGroups, Mode,
+    NestingError, NestingRules, NoCycle, Proposal, SensitiveFlow, Tree, WithinDepth,
 };
 use std::pin::pin;
 use std::task::{Context, Poll, Waker};
@@ -127,14 +127,19 @@ fn cases_ai() -> Vec<Case<Given, Cleared, Err>> {
     ]
 }
 
-struct Bench<R> {
+struct Bench<R, Y> {
     rule: Ready<R>,
-    cases: Vec<Case<Given, Cleared, Err>>,
+    cases: Vec<Case<Given, Y, Err>>,
+    unreadable: Option<Given>,
 }
 
-impl<R: Decide<Given, Yes = Cleared, No = Err>> Fixture for Bench<R> {
+impl<R, Y> Fixture for Bench<R, Y>
+where
+    R: Decide<Given, Yes = Y, No = Err>,
+    Y: Clone + std::fmt::Debug + PartialEq + Send + Sync,
+{
     type Given = Given;
-    type Yes = Cleared;
+    type Yes = Y;
     type No = Err;
     type Rule = Ready<R>;
 
@@ -142,12 +147,12 @@ impl<R: Decide<Given, Yes = Cleared, No = Err>> Fixture for Bench<R> {
         &self.rule
     }
 
-    fn cases(&self) -> &[Case<Given, Cleared, Err>] {
+    fn cases(&self) -> &[Case<Given, Y, Err>] {
         &self.cases
     }
 
     fn unreadable(&self) -> Option<&Given> {
-        None
+        self.unreadable.as_ref()
     }
 
     fn writes(&self) -> usize {
@@ -162,19 +167,29 @@ fn now<T>(future: impl Future<Output = T>) -> T {
     }
 }
 
-/// D3 and D9 are left out on purpose, by the opt-out of the kit: these rules read the tree that is
-/// handed in and nothing else, so there are no facts that cannot be read (D3) and they never answer
-/// "not yet" (D9). Every other row (D1, D2, D4 to D8, A1) runs.
-fn conforms<R: Decide<Given, Yes = Cleared, No = Err>>(
-    rule: R,
-    cases: Vec<Case<Given, Cleared, Err>>,
-) {
+/// Runs the kit. D9 (not-yet) is always left out by the opt-out of the kit: nothing here reads a
+/// fact that may be missing, so no rule ever answers "not yet" (the tree is in memory). D3
+/// (fail-closed) runs wherever the rule has an input it must refuse (`unreadable`); a single
+/// rule that has none lists D3 in `skip_fail_closed` instead.
+fn conforms<R, Y>(rule: R, cases: Vec<Case<Given, Y, Err>>, unreadable: Option<Given>)
+where
+    R: Decide<Given, Yes = Y, No = Err>,
+    Y: Clone + std::fmt::Debug + PartialEq + Send + Sync,
+{
+    let mut skip = vec![kit::NOT_YET];
+    if unreadable.is_none() {
+        // A single rule is not fail-closed over a group that does not exist (that is the job of
+        // `KnownGroups` and of the composition `NestingRules`, which run D3 below).
+        skip.push(kit::FAIL_CLOSED);
+    }
+    let want = skip.clone();
     let mut bench = Bench {
         rule: Ready(rule),
         cases,
+        unreadable,
     };
     let options = Options {
-        skip: vec![kit::FAIL_CLOSED, kit::NOT_YET],
+        skip,
         ..Options::default()
     };
     let report = now(run(&ReadySuite, &mut bench, &options));
@@ -184,27 +199,80 @@ fn conforms<R: Decide<Given, Yes = Cleared, No = Err>>(
         report.failures
     );
     let skipped: Vec<RuleId> = report.skipped.iter().map(|s| s.rule).collect();
-    assert_eq!(skipped, [kit::FAIL_CLOSED, kit::NOT_YET]);
+    assert_eq!(skipped.len(), want.len());
+    for row in want {
+        assert!(skipped.contains(&row));
+    }
+}
+
+fn cases_known() -> Vec<Case<Given, Cleared, Err>> {
+    vec![
+        no(
+            link("a", "zz", Mode::BottomUp),
+            NestingError::UnknownGroup("zz"),
+        ),
+        no(member("zz", "ann"), NestingError::UnknownGroup("zz")),
+        no(flag("zz", true), NestingError::UnknownGroup("zz")),
+        yes(link("a", "c", Mode::BottomUp)),
+        yes(member("a", "ann")),
+    ]
+}
+
+/// Two groups that are not in the tree: the input a fail-closed rule must never say yes to.
+fn unknown() -> Given {
+    link("y", "z", Mode::BottomUp)
+}
+
+#[test]
+fn known_groups_keeps_the_standard() {
+    conforms(KnownGroups, cases_known(), Some(unknown()));
+}
+
+#[test]
+fn the_standard_rules_together_are_fail_closed() {
+    let rules: NestingRules<&'static str, &'static str> =
+        NestingRules::standard(DepthLimit::ceiling());
+    let cases = vec![
+        Case {
+            given: member("zz", "ann"),
+            promised: Ruling::No(NestingError::UnknownGroup("zz")),
+        },
+        Case {
+            given: link("y", "z", Mode::BottomUp),
+            promised: Ruling::No(NestingError::UnknownGroup("z")),
+        },
+    ];
+    conforms(rules, cases, Some(unknown()));
+}
+
+#[test]
+fn unknown_groups_are_refused_by_the_verdict_itself() {
+    let rules: NestingRules<&'static str, &'static str> =
+        NestingRules::standard(DepthLimit::ceiling());
+    let two = rules.decide(&link("y", "z", Mode::BottomUp));
+    assert_eq!(two, Ruling::No(NestingError::UnknownGroup("z")));
+    let to_unknown = rules.decide(&member("zz", "ann"));
+    assert_eq!(to_unknown, Ruling::No(NestingError::UnknownGroup("zz")));
 }
 
 #[test]
 fn no_cycle_keeps_the_standard() {
-    conforms(NoCycle, cases_cycle());
+    conforms(NoCycle, cases_cycle(), None);
 }
 
 #[test]
 fn within_depth_keeps_the_standard() {
-    conforms(WithinDepth::new(DepthLimit::new(1)), cases_depth());
+    conforms(WithinDepth::new(DepthLimit::new(1)), cases_depth(), None);
 }
 
 #[test]
 fn sensitive_flow_keeps_the_standard() {
-    conforms(SensitiveFlow, cases_sensitive());
+    conforms(SensitiveFlow, cases_sensitive(), None);
 }
 
 #[test]
 fn ai_not_member_keeps_the_standard() {
-    conforms(AiNotMember, cases_ai());
+    conforms(AiNotMember, cases_ai(), None);
 }
 
 #[test]

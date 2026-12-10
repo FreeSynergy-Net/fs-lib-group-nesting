@@ -12,6 +12,7 @@ use crate::group::GroupId;
 use crate::rule_ai::AiNotMember;
 use crate::rule_cycle::NoCycle;
 use crate::rule_depth::WithinDepth;
+use crate::rule_known::KnownGroups;
 use crate::rule_sensitive::SensitiveFlow;
 use fs_kernel_decision::{All, Decide, Ruling};
 
@@ -24,7 +25,7 @@ pub struct Cleared;
 /// A rule of nesting: any rule over a [`Proposal`] with a [`Cleared`] yes and a [`NestingError`] no.
 type Rule<G, P> = Box<dyn for<'t> Decide<Proposal<'t, G, P>, Yes = Cleared, No = NestingError<G>>>;
 
-/// Pattern: Composite - the standard rules in the fixed order cycle, depth, sensitive flow, AI. Yes
+/// Pattern: Composite - the standard rules in the fixed order known groups, cycle, depth, sensitive flow, AI. Yes
 /// carries the [`NestingEffect`] of the change (computed only on yes; deciding writes nothing); no
 /// is the first refusal.
 pub struct NestingRules<G, P> {
@@ -38,6 +39,7 @@ impl<G: GroupId + Send + Sync + 'static, P: Clone + Ord + 'static> NestingRules<
     #[must_use]
     pub fn standard(limit: DepthLimit) -> Self {
         let rules: Vec<Rule<G, P>> = vec![
+            Box::new(KnownGroups),
             Box::new(NoCycle),
             Box::new(WithinDepth::new(limit)),
             Box::new(SensitiveFlow),
