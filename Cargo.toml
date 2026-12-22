@@ -14,9 +14,9 @@ categories = ["data-structures", "algorithms"]
 
 # The decision standard (the one trait every rule extends) and its registry key trait. The registry `freesynergy` is declared in .cargo/config.toml.
 [dependencies]
-fs-kernel-decision = { version = "0.6", registry = "freesynergy" }
-fs-kernel-registry = { version = "0.6", registry = "freesynergy" }
+fs-kernel-decision = { version = "0.8.6", registry = "freesynergy" }
+fs-kernel-registry = { version = "0.8.6", registry = "freesynergy" }
 
 [dev-dependencies]
 # The conformance kit (test equipment), run by every rule.
-fs-kernel-decision = { version = "0.6", registry = "freesynergy", features = ["kit"] }
+fs-kernel-decision = { version = "0.8.6", registry = "freesynergy", features = ["kit"] }
