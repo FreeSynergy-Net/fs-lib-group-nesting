@@ -2,8 +2,15 @@
 
 ## Unreleased
 
+## 0.0.3
+
+Working version, only lightly tested, may change. The move-6 wave: the crate now builds against the current kernel line (`fs-kernel-types` 0.2.5, `fs-kernel-decision` and `fs-kernel-registry` 0.8.6), so a module that depends on it no longer holds the old types 0.1.21 in its lock.
+
 - Changed (breaking, pre-V1 working version, only lightly tested, may change): the declared minimum Rust is 1.95 (`rust-version`), the value the 0.8.6 kernel crates require (it said 1.89 before).
-0.0.2 (v0.0.1 is tagged on the old commit; never retagged): the rules are objects of the decision standard.
+
+## 0.0.2
+
+(v0.0.1 is tagged on the old commit; never retagged): the rules are objects of the decision standard.
 
 - `fs-kernel-decision` 0.6 and `fs-kernel-registry` 0.6 (registry `freesynergy`) are now dependencies (the kit as dev-dependency).
 - Each rule is an object implementing `Decide<Proposal>`: `NoCycle`, `WithinDepth`, `SensitiveFlow`, `AiNotMember`; `NestingRules` = `All` of them, yes = `NestingEffect`, nothing is written by deciding. `Tree::link`, `change_mode`, `set_sensitive`, `add_member` ask the rules and write only on yes.
