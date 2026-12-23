@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Changed (breaking, pre-V1 working version, only lightly tested, may change): the declared minimum Rust is 1.95 (`rust-version`), the value the 0.8.6 kernel crates require (it said 1.89 before).
 0.0.2 (v0.0.1 is tagged on the old commit; never retagged): the rules are objects of the decision standard.
 
 - `fs-kernel-decision` 0.6 and `fs-kernel-registry` 0.6 (registry `freesynergy`) are now dependencies (the kit as dev-dependency).
